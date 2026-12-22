@@ -7,13 +7,16 @@ HTML page:
   1. The Stack      — components, ports, weights, measured footprint
   2. Solo           — per-service metrics, one at a time
   3. Simultaneous   — full-load mix run: degradation per service + host resources
-  4. Examples       — multilingual example requests with measured metrics
-  5. Install        — quickstart + presets + platform status
+  4. Compare        — sequential vs full-load direct comparison
+  5. Live examples  — measured input/output per service (EN/DE toggle, audio+img inline)
+  6. Example requests — curl snippets to reproduce
+  7. Install        — quickstart + presets + platform status
 
 Inputs (all optional; missing pieces degrade to "—"):
   output/bench/mix/latest/mix-summary.json     (solo + full-load phases)
   output/bench/image/latest/image-summary.json (comfyui solo runs)
   output/bench/audio/latest/{piper,whisper}-summary.json
+  output/bench/examples-{en,de}/examples.json  (live input/output + media files)
   output/bench/host.json                       (probe-host.sh snapshot)
   docs/llama-pin.md                            (build pin, rendered as text)
 
@@ -24,9 +27,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,6 +59,8 @@ def load_data():
         "piper": load_json(BENCH / "audio" / "latest" / "piper-summary.json"),
         "whisper": load_json(BENCH / "audio" / "latest" / "whisper-summary.json"),
         "host": load_json(BENCH / "host.json"),
+        "ex_en": load_json(BENCH / "examples-en" / "examples.json"),
+        "ex_de": load_json(BENCH / "examples-de" / "examples.json"),
     }
 
 
@@ -219,6 +226,24 @@ td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
 .ex .metric { color:var(--mut); font-size:.85rem; margin-top:.4rem; }
 .note { color:var(--mut); font-size:.85rem; }
 ul.warnings { color:var(--warn); margin:.3rem 0 .8rem 1.2rem; padding:0; }
+.iocard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.9rem 1rem; margin:.8rem 0; }
+.iohead { margin-bottom:.5rem; }
+.iohead .note { margin-left:.3rem; }
+.io { display:grid; grid-template-columns:1fr 1fr; gap:.9rem; }
+@media (max-width:720px) { .io { grid-template-columns:1fr; } }
+.io .col h4 { margin:0 0 .3rem; font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--mut); }
+.io pre { margin:0 0 .4rem; white-space:pre-wrap; word-break:break-word; max-height:16rem; overflow:auto; }
+.io img { max-width:100%; border-radius:8px; border:1px solid var(--line); display:block; margin-bottom:.4rem; }
+.io audio { width:100%; margin-bottom:.4rem; }
+.io ol { margin:.2rem 0 .4rem; padding-left:1.3rem; }
+.io li { margin-bottom:.25rem; }
+.chip { display:inline-block; background:#22262f; border:1px solid var(--line); color:var(--mut);
+  border-radius:99px; padding:.05rem .55rem; font-size:.75rem; margin:.15rem .25rem .15rem 0;
+  font-variant-numeric:tabular-nums; }
+.langtoggle { display:flex; gap:.4rem; margin:.6rem 0 .2rem; }
+.langtoggle button { background:#22262f; color:var(--fg); border:1px solid var(--line); border-radius:8px;
+  padding:.3rem .9rem; font:inherit; cursor:pointer; }
+.langtoggle button.on { background:var(--acc); color:#0b0d12; border-color:var(--acc); font-weight:650; }
 footer { margin-top:3rem; color:var(--mut); font-size:.85rem; border-top:1px solid var(--line); padding-top:1rem; }
 .scroll { overflow-x:auto; }
 """
@@ -443,6 +468,195 @@ def render_examples(d):
     return "".join(out)
 
 
+# ---------------------------------------------------------------------------
+# live examples — measured input/output per service (output/bench/examples-*)
+# ---------------------------------------------------------------------------
+
+EX_SVC_ORDER = ["llm", "image", "vision", "tts", "stt", "embed", "rerank"]
+EX_SVC_LABEL = {
+    "llm": ("Chat", "gufo :8080"),
+    "image": ("Bild", "ComfyUI :8189"),
+    "vision": ("Vision", "gufo :8080"),
+    "tts": ("TTS", "piper :9001"),
+    "stt": ("STT", "whisper :9000"),
+    "embed": ("Embeddings", "llama.cpp :11536"),
+    "rerank": ("Rerank", "gufo :11540"),
+}
+
+IMG_CACHE = {}
+
+
+def E(x):
+    return html.escape("" if x is None else str(x))
+
+
+def _f(v, nd=2):
+    try:
+        return f"{float(v):.{nd}f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def image_uri(path):
+    if path in IMG_CACHE:
+        return IMG_CACHE[path]
+    uri = None
+    try:
+        jpg = f"/tmp/stackpage-{os.path.basename(path)}.jpg"
+        subprocess.run(["magick", path, "-resize", "640x640", "-quality", "78", jpg],
+                       check=True, capture_output=True)
+        uri = "data:image/jpeg;base64," + base64.b64encode(open(jpg, "rb").read()).decode()
+    except Exception:
+        uri = "data:image/png;base64," + base64.b64encode(open(path, "rb").read()).decode()
+    IMG_CACHE[path] = uri
+    return uri
+
+
+def audio_uri(path):
+    return "data:audio/wav;base64," + base64.b64encode(open(path, "rb").read()).decode()
+
+
+def media_uri(rel, exdir):
+    """Data-URI für eine Beispiel-Datei (png/wav); None wenn nicht vorhanden."""
+    if not rel:
+        return None
+    p = exdir / rel
+    if not p.is_file():
+        return None
+    try:
+        if p.suffix.lower() == ".png":
+            return image_uri(str(p))
+        if p.suffix.lower() == ".wav":
+            return audio_uri(str(p))
+    except OSError:
+        return None
+    return None
+
+
+def pick_by_service(recs):
+    out = {}
+    for r in recs or []:
+        s = r.get("service")
+        if s in EX_SVC_ORDER and r.get("ok") and s not in out:
+            out[s] = r
+    return out
+
+
+def render_iocard(rec, exdir):
+    svc = rec.get("service")
+    label, ep = EX_SVC_LABEL.get(svc, (svc, ""))
+    inp = rec.get("input") or {}
+    outp = rec.get("output") or {}
+    mets = rec.get("metrics") or {}
+
+    chips = [f"<span class='chip'>{_f(rec.get('wall_s'))} s</span>"]
+    if svc in ("llm", "vision"):
+        if mets.get("tok_s") is not None:
+            chips.append(f"<span class='chip'>{_f(mets.get('tok_s'), 1)} tok/s</span>")
+        if mets.get("completion_tokens") is not None:
+            chips.append(f"<span class='chip'>{E(mets.get('completion_tokens'))} Tokens</span>")
+    if svc in ("tts", "stt"):
+        if mets.get("rtf") is not None:
+            chips.append(f"<span class='chip'>RTF {_f(mets.get('rtf'))}</span>")
+        if mets.get("audio_s") is not None:
+            chips.append(f"<span class='chip'>{_f(mets.get('audio_s'))} s Audio</span>")
+    if svc == "image":
+        if mets.get("size"):
+            chips.append(f"<span class='chip'>{E(mets.get('size'))}</span>")
+        if mets.get("steps"):
+            chips.append(f"<span class='chip'>{E(mets.get('steps'))}</span>")
+    if svc == "embed" and mets.get("dims") is not None:
+        chips.append(f"<span class='chip'>{E(mets.get('dims'))} Dim</span>")
+
+    in_html = out_html = ""
+    if svc == "llm":
+        in_html = f"<pre>{E(inp.get('prompt'))}</pre>"
+        out_html = f"<pre>{E(outp.get('response'))}</pre>"
+    elif svc == "image":
+        in_html = f"<pre>{E(inp.get('prompt'))}</pre>"
+        uri = media_uri(outp.get("file"), exdir)
+        out_html = (f"<img alt='generiertes Bild' src='{uri}'>" if uri
+                    else "<p class='note'>Bild-datei fehlt</p>")
+    elif svc == "vision":
+        uri = media_uri(inp.get("image"), exdir)
+        img = f"<img alt='Eingabebild' src='{uri}'>" if uri else ""
+        in_html = img + f"<pre>{E(inp.get('prompt'))}</pre>"
+        out_html = f"<pre>{E(outp.get('response'))}</pre>"
+    elif svc == "tts":
+        in_html = f"<pre>{E(inp.get('text'))}</pre>"
+        uri = media_uri(outp.get("file"), exdir)
+        out_html = (f"<audio controls preload='none' src='{uri}'></audio>" if uri
+                    else "<p class='note'>WAV-Datei fehlt</p>")
+        if outp.get("note"):
+            out_html += f"<p class='note'>{E(outp.get('note'))}</p>"
+    elif svc == "stt":
+        uri = media_uri(inp.get("file"), exdir)
+        audio = f"<audio controls preload='none' src='{uri}'></audio>" if uri else ""
+        in_html = (audio + "<p class='note'>Gesprochen (Ground-Truth):</p>"
+                   + f"<pre>{E(inp.get('source_text'))}</pre>")
+        out_html = f"<pre>{E((outp.get('transcript') or '').strip())}</pre>"
+        out_html += "<p class='note'>whisper large-v3 · Auto-Detect — Abweichung zur Ground-Truth ist das genuine STT-Ergebnis</p>"
+    elif svc == "embed":
+        in_html = f"<pre>{E(inp.get('text'))}</pre>"
+        fv = outp.get("first_values") or []
+        out_html = (f"<p class='note'>{E(outp.get('dims'))} Dimensionen — erste Werte:</p>"
+                    f"<pre>{E(', '.join(str(x) for x in fv))}</pre>")
+    elif svc == "rerank":
+        docs = inp.get("documents") or []
+        in_html = f"<pre>query: {E(inp.get('query'))}</pre><ol>" + "".join(
+            f"<li>{E(x)}</li>" for x in docs) + "</ol>"
+        items = []
+        for r in outp.get("results") or []:
+            idx = r.get("index")
+            doc = docs[idx] if isinstance(idx, int) and 0 <= idx < len(docs) else ""
+            items.append(f"<li><strong>{E(r.get('score'))}</strong> — {E(doc)}</li>")
+        out_html = "<p class='note'>Reihenfolge nach Relevanz-Score:</p><ol>" + "".join(items) + "</ol>"
+
+    return (
+        f"<div class='iocard'><div class='iohead'><strong>{E(label)}</strong> "
+        f"<span class='note'>· {E(ep)} · gemessen</span> {''.join(chips)}</div>"
+        f"<div class='io'><div class='col'><h4>Input</h4>{in_html}</div>"
+        f"<div class='col'><h4>Output</h4>{out_html}</div></div></div>"
+    )
+
+
+TOGGLE_JS = """
+<script>
+(function () {
+  var btns = document.querySelectorAll('.langtoggle button');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].addEventListener('click', function () {
+      for (var j = 0; j < btns.length; j++) btns[j].classList.toggle('on', btns[j] === this);
+      var en = document.getElementById('live-en');
+      var de = document.getElementById('live-de');
+      if (en) en.style.display = this.dataset.lang === 'en' ? '' : 'none';
+      if (de) de.style.display = this.dataset.lang === 'de' ? '' : 'none';
+    });
+  }
+})();
+</script>
+"""
+
+
+def render_live_examples(d):
+    blocks, btns = [], []
+    for lang, name in (("en", "English"), ("de", "Deutsch")):
+        picked = pick_by_service(d.get("ex_" + lang))
+        if not picked:
+            continue
+        exdir = BENCH / f"examples-{lang}"
+        cards = "".join(render_iocard(picked[s], exdir) for s in EX_SVC_ORDER if s in picked)
+        first = not blocks
+        style = "" if first else " style='display:none'"
+        on = " class='on'" if first else ""
+        blocks.append(f"<div id='live-{lang}'{style}>{cards}</div>")
+        btns.append(f"<button type='button' data-lang='{lang}'{on}>{name}</button>")
+    if not blocks:
+        return ("<p class='note'>Noch keine Beispiel-Daten — auf dem Bench-Host "
+                "<code>tools/bench/examples.py --lang en|de</code> ausführen.</p>")
+    return ("<div class='langtoggle'>" + "".join(btns) + "</div>" + "".join(blocks) + TOGGLE_JS)
+
+
 def render_install(d):
     plat_rows = "".join(
         f"<tr><td><strong>{html.escape(a)}</strong></td><td>{html.escape(b)}</td><td class='note'>{html.escape(c)}</td></tr>"
@@ -498,7 +712,7 @@ def render(d):
 (LLM · Bild · Sprach-Ein/Ausgabe · RAG) auf einem AMD Strix Halo mit unified memory.
 Alle Zahlen auf dieser Seite sind <strong>Messwerte</strong>, keine Schätzungen —
 LLM: {html.escape(str(model))} via gufo (:8080) — llama.cpp nur als RAG-Teil (embeddings/extractor).</p>
-<p class="note">{host_line} · Datenstand: {html.escape(stamp_date(stamp))} · generado {generated}</p>
+<p class="note">{host_line} · Datenstand: {html.escape(stamp_date(stamp))} · generiert {generated}</p>
 
 <h2>1 · Der Stack — Komponenten &amp; Ressourcen</h2>
 {render_stack_table()}
@@ -515,12 +729,19 @@ Der Installer-Wizard (<code>./stack setup</code>) stimmt Sessions × Context dar
 <h2>4 · Sequentiell vs. Vollast — Direktvergleich</h2>
 {render_compare(d)}
 
-<h2>5 · Beispiele — mehersprachig, mit Metrics</h2>
+<h2>5 · Beispiele — Input/Output direkt validierbar</h2>
+<p class="note">Gemessene Live-Anfragen pro Service: <strong>Input links, Output rechts</strong> —
+Audio abspielbar, Bilder sichtbar, STT mit Roundtrip-Ground-Truth. Vollversuch mit 36 Beispielen
+pro Sprache (Chat, Bild, Vision, TTS, STT, Embed, Rerank):
+<a href='bench-examples-en.html'>English</a> · <a href='bench-examples-de.html'>Deutsch</a>.</p>
+{render_live_examples(d)}
+
+<h2>6 · Beispiel-Requests — zum Nachbauen</h2>
 <p class="note">Alle Beispiele laufen gegen den o.g. Stack von oben. Latenzen = gemessene
 Durchschnittswerte des Referenz-Laufs (solo bzw. Vollast, sofern nicht anders markiert).</p>
 {render_examples(d)}
 
-<h2>6 · Install &amp; Adjust</h2>
+<h2>7 · Install &amp; Adjust</h2>
 {render_install(d)}
 
 <footer>

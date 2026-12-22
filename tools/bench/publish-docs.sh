@@ -77,8 +77,9 @@ cat >"$DST/README.md" <<'EOF'
 Statische Seite aus **gemessenen** Bench-Läufen:
 
 - `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
-  Vollast-Metrics, Sequenz- vs. Parallel-Vergleich, mehrsprachige Beispiel-Anfragen,
-  Install-Quickstart
+  Vollast-Metrics, Sequenz- vs. Parallel-Vergleich, **Live-Beispiele mit echtem
+  Input/Output direkt auf der Seite (Audio abspielbar, Bilder sichtbar, EN/DE)**,
+  Beispiel-Requests zum Nachbauen, Install-Quickstart
 - `bench-examples-en.html` / `bench-examples-de.html` — Live-Beispiele pro Service
   mit Input und Output (Audio abspielbar, Bilder sichtbar), je Sprache
 - `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
