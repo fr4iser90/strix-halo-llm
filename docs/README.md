@@ -5,8 +5,7 @@ Statische Seite aus **gemessenen** Bench-Läufen:
 - `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
   Vollast-Metrics, mehrsprachige Beispiel-Anfragen, Install-Quickstart
 - `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
-- `host.json` — Hardware-Snapshot des Publish-Hosts
-- `llama-pin.md` — llama.cpp-Build-Pin (upstream master, Qwen4 mainline)
+- `llama-pin.md` — llama.cpp-Build-Pin (nur RAG-Teil; Chat läuft über gufo)
 
 Enable once per fork:
 

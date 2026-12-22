@@ -27,9 +27,9 @@ usage() {
   cat <<'EOF'
 Usage: ./bench smoke [engine[,engine…]]
 
-Check HTTP readiness for each engine. Default: SMOKE_ENGINES or STACK_ENGINES or llama.
+Check HTTP readiness for each engine. Default: SMOKE_ENGINES or STACK_ENGINES or gufo.
 
-Engines: llama | gufo | piper | whisper | comfyui | rerank | all
+Engines: gufo | llama | embeddings | extractor | piper | whisper | comfyui | rerank | all
 
 Simultaneous multi-engine LOAD = ./bench mix (not this suite).
 EOF
@@ -44,6 +44,18 @@ check_llama() {
   local url="http://127.0.0.1:11535/v1/models"
   if curl -sfS --max-time 4 "$url" >/dev/null 2>&1; then ok "llama:11535" "$url"
   else bad "llama:11535" "$url (./stack up llama)"; fi
+}
+
+check_embeddings() {
+  local url="http://127.0.0.1:${LLAMA_EMBEDDINGS_PORT:-11536}/v1/models"
+  if curl -sfS --max-time 4 "$url" >/dev/null 2>&1; then ok "embeddings" "$url"
+  else bad "embeddings" "$url (LLAMA_SERVICES=llama-embeddings + ./stack up llama)"; fi
+}
+
+check_extractor() {
+  local url="http://127.0.0.1:11539/v1/models"
+  if curl -sfS --max-time 4 "$url" >/dev/null 2>&1; then ok "extractor" "$url"
+  else bad "extractor" "$url (LLAMA_SERVICES=llama-extractor + ./stack up llama)"; fi
 }
 
 check_gufo() {
@@ -92,13 +104,15 @@ run_one() {
   case "$1" in
     llama|llama.cpp) check_llama ;;
     gufo) check_gufo ;;
+    embeddings|embed|llama-embeddings) check_embeddings ;;
+    extractor|llama-extractor) check_extractor ;;
     piper|tts) check_piper ;;
     whisper|stt) check_whisper ;;
     comfyui|comfy|image|imagegen) check_comfyui ;;
     rerank) check_rerank ;;
     all)
-      check_llama; check_gufo; check_piper; check_whisper
-      check_comfyui; check_rerank
+      check_gufo; check_embeddings; check_extractor
+      check_piper; check_whisper; check_comfyui; check_rerank
       ;;
     *) die "unknown engine: $1" ;;
   esac
@@ -109,7 +123,7 @@ case "$list" in
   -h|--help|help) usage; exit 0 ;;
 esac
 if [[ -z "$list" ]]; then
-  list="${SMOKE_ENGINES:-${STACK_ENGINES:-llama}}"
+  list="${SMOKE_ENGINES:-${STACK_ENGINES:-gufo}}"
 fi
 list="${list// /}"
 

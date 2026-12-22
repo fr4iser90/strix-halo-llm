@@ -121,39 +121,45 @@ def stamp_date(stamp):
 
 COMPONENTS = [
     # name, role, port(s), engine, weights, footprint note
-    ("Chat-LLM", "Qwen4-35B-A3B · UD-Q4_K_XL · MTP · 4×262k ctx", "11535 (llama.cpp) / 8080 (gufo opt.)",
-     "llama.cpp (Vulkan) — Standard · gufo optional (Vision)", "~20,6 GB GGUF (+0,9 GB mmproj für Vision)",
+    ("Chat-LLM", "Qwen4-35B-A3B · UD-Q4_K_XL · MTP · Vision-mmproj · 4×262k ctx", "8080",
+     "gufo (Single-Process, OpenAI-kompatibel)", "~20,6 GB GGUF (+0,9 GB mmproj für Vision)",
      "größter RAM-/GTT-Posten; KV pro Session — Sessions×Context muss ins Budget passen"),
-    ("Embeddings", "bge-m3 / Qwen3-Embedding (RAG)", "11536", "llama.cpp", "~0,6–2,5 GB",
-     "klein, dauerhaft ladbar"),
-    ("Extractor", "Agents-K1 (Schema/wissen-Extraktion)", "11539", "llama.cpp", "~1 GB",
-     "optional (Profil rag)"),
+    ("Embeddings", "Qwen3-Embedding-4B (RAG)", "11536", "llama.cpp (Vulkan)", "~0,6–2,5 GB",
+     "RAG-Teil — klein, dauerhaft ladbar"),
+    ("Extractor", "Agents-K1 (Schema/wissen-Extraktion)", "11539", "llama.cpp (Vulkan)", "~1 GB",
+     "RAG-Teil (Profil rag)"),
     ("Bild-Generierung", "Qwen-Image-2.1-Turbo · int8_convrot · 8 Steps", "8189", "ComfyUI",
      "~17,4 GB (diffusion 7,3 + text_encoder 9,4 + vae 0,7)", "Burst-Last; GTT-Split mit LLM messbar"),
     ("TTS", "Piper · de_DE-thorsten-high", "9001", "piper (CPU)", "~64 MB Voice", "CPU, Millisekunden-Latenz"),
     ("STT", "whisper.cpp · large-v3", "9000", "whisper.cpp (CPU default, Vulkan opt-in)", "~3,1 GB",
      "CPU-only auf Referenz-Host gemessen (RTF 1,6–4,5)"),
-    ("Rerank", "qwen3-reranker-0,6b", "11540", "gufo (optional)", "~0,6 GB", "nur mit gufo"),
+    ("Rerank", "qwen3-reranker-0,6b", "11540", "gufo Extension", "~0,6 GB", "gufo serve rerank — RAG-Feinschliff"),
     ("Sidecar", "Power/Thermal-Sampling für Benches", "9105", "llm-source-sidecar", "—", "Messwerkzeug, kein Stack-Teil"),
 ]
 
 EXAMPLES = [
     # lang, title, task, endpoint, code, metric chip
-    ("DE", "Chat", "Alltag / Assistant", "llama.cpp :11535",
-     'curl -s http://127.0.0.1:11535/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"qwen4","messages":[{"role":"user","content":"Erklär mir in zwei Sätzen, was ein Black Hole ist."}]}\'',
-     "TTFT 0,08 s · 59,5 tok/s · Ø 0,71 s/Wortlaut (solo, gemessen)"),
-    ("EN", "Chat + Thinking", "Reasoning-Antworten (Qwen4 denkt vorab)", "llama.cpp :11535",
-     'curl -s http://127.0.0.1:11535/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"qwen4","messages":[{"role":"user","content":"Prove that √2 is irrational."}]}\'',
+    ("DE", "Chat", "Alltag / Assistant", "gufo :8080",
+     'curl -s http://127.0.0.1:8080/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"Erklär mir in zwei Sätzen, was ein Black Hole ist."}]}\'',
+     "TTFT 0,08 s · 59,5 tok/s (solo, gemessen) · 20,9 tok/s unter Vollast"),
+    ("EN", "Chat + Thinking", "Reasoning-Antworten (Qwen4 denkt vorab)", "gufo :8080",
+     'curl -s http://127.0.0.1:8080/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"Prove that √2 is irrational."}]}\'',
      "Thinking-Token im Stream (delta.reasoning_content) — beide Tokenarten zählen in den Metrics"),
-    ("FR / ES / JA", "Chat", "Mehrsprachige Antworten ohne Prompt-Akrobatik", "llama.cpp :11535",
-     'curl -s http://127.0.0.1:11535/v1/chat/completions \\\n  -d \'{"model":"qwen4","messages":[{"role":"user","content":"Résume le principe de la relativité en deux phrases."}]}\'',
+    ("FR / ES / JA", "Chat", "Mehrsprachige Antworten ohne Prompt-Akrobatik", "gufo :8080",
+     'curl -s http://127.0.0.1:8080/v1/chat/completions \\\n  -d \'{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"Résume le principe de la relativité en deux phrases."}]}\'',
      "gleiche Endpoints wie DE/EN — Messung: Ø 0,71 s solo · 1,97 s unter Vollast"),
+    ("DE / EN", "Streaming (SSE)", "Antwort tokenweise — TTFT = erster Chunk", "gufo :8080",
+     'curl -sN http://127.0.0.1:8080/v1/chat/completions \\\n  -d \'{"model":"Qwen4-35B-A3B","stream":true,"messages":[{"role":"user","content":"Schreib ein Gedicht über Strix Halo."}]}\'',
+     "TTFT 0,08 s solo · 0,145 s unter Vollast — Content UND reasoning_content im Stream"),
+    ("DE / EN", "OpenAI-Client", "Jeder OpenAI-SDK-Client funktioniert (chat, Stream, Tools)", "gufo :8080 oder Gateway",
+     'from openai import OpenAI\nclient = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="sk-noop")\n# base_url zeigt auch auf einen Gateway/Proxy — Endpoint bleibt OpenAI-kompatibel\nr = client.chat.completions.create(model="Qwen4-35B-A3B",\n    messages=[{"role": "user", "content": "Hi!"}])\nprint(r.choices[0].message.content)',
+     "gufo spricht OpenAI-API — SDKs, Apps und Gateways laufen ohne Anpassung"),
+    ("DE / EN", "Vision (Bild rein → Text raus)", "Foto/Screenshot fragen — mmproj beim Chat dabei", "gufo :8080",
+     'curl -s http://127.0.0.1:8080/v1/chat/completions \\\n  -d \'{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}},{"type":"text","text":"Was ist auf dem Bild?"}]}]}\'',
+     "3,67 s Ø (Vollast-Job, gemessen) — Vision ohne Zusatzdienst, mmproj ist Teil des Chat-Stacks"),
     ("DE", "Bild", "Text-to-Image 1024×1024, 8 Steps", "ComfyUI :8189",
      "# Workflow via API: engines/comfyui — Prompt-Beispiele im Repo\n./bench image --engine comfyui --sizes 1024x1024",
      "36,0 s Ø (min 24,0 / max 48,1) solo · 26,0 s Ø unter Vollast"),
-    ("DE / EN", "Vision (Bild rein → Text raus)", "Foto/Screenshot fragen — nur mit gufo-Option", "gufo :8080",
-     'curl -s http://127.0.0.1:8080/v1/chat/completions \\\n  -d \'{"model":"qwen4","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}},{"type":"text","text":"Was ist auf dem Bild?"}]}]}\'',
-     "3,67 s Ø (Vollast-Job, gemessen) · llama.cpp-Haupt-Stack: Text-only (Vision via mmproj im Build-Pending)"),
     ("DE", "TTS", "Speech aus Text", "piper :9001",
      'curl -s -X POST http://127.0.0.1:9001/tts -d "text=Guten Tag, wie geht es dir?" --output voice.wav',
      "0,83 s Ø Latenz (RTF 0,19) solo · 1,36 s Ø unter Vollast"),
@@ -161,8 +167,14 @@ EXAMPLES = [
      'curl -s -X POST http://127.0.0.1:9000/inference -F file_audio="@dictation.wav" -F response_format=json',
      "RTF 1,59 (CPU, gemessen) · 3,18 unter Vollast — Vulkan-Opt-in: WHISPER_VULKAN=1"),
     ("DE", "RAG / Embeddings", "Chunks einbetten, Retrieval bauen", "llama.cpp :11536",
-     'curl -s http://127.0.0.1:11536/v1/embeddings -d \'{"model":"bge-m3","input":"Ein Satz zum Einbetten."}\'',
-     "0,70 s Ø (gemessen) — Dauerläufer, kaum VRAM-Kosten"),
+     'curl -s http://127.0.0.1:11536/v1/embeddings \\\n  -d \'{"model":"Qwen3-Embedding-4B-Q4_K_M","input":"Ein Satz zum Einbetten."}\'',
+     "0,70 s Ø (gemessen, unter Vollast) — Dauerläufer, kaum VRAM-Kosten · Modellname = INI-Section"),
+    ("DE / EN", "RAG / Rerank", "Suchergebnisse per Query neu sortieren", "gufo :11540",
+     'curl -s http://127.0.0.1:11540/v1/rerank \\\n  -d \'{"query":"what is a reranker","documents":["A reranker orders results by relevance.","Unrelated text."],"top_n":1}\'',
+     "0,21 s Ø (gemessen, unter Vollast) — Feinschliff nach dem Retrieval"),
+    ("DE / EN", "Extractor (Agents-K1)", "Schema/JSON aus Fließtext ziehen", "llama.cpp :11539",
+     'curl -s http://127.0.0.1:11539/v1/chat/completions \\\n  -d \'{"model":"agents-k1","messages":[{"role":"user","content":"Extrahiere als JSON {name, datum}: Am 01.03.2026 traf Müller in Berlin ein."}]}\'',
+     "Chat-Completions mit Extraktions-Prompt — RAG-Teil auf llama.cpp (Profil rag)"),
 ]
 
 PLATFORMS = [
@@ -240,7 +252,7 @@ def render_solo(d):
     whisper = d["whisper"] or {}
 
     rows = [
-        ("Chat-LLM", "Qwen4-35B-A3B (4×262k, MTP)",
+        ("Chat-LLM", "Qwen4-35B-A3B via gufo (4×262k, MTP)",
          f"TTFT {fmt(llm.get('ttft_mean_s'), ' s')} · {fmt(llm.get('tok_s_mean'), ' tok/s')}",
          f"{fmt(llm.get('wall_mean_s'), ' s')} Ø / {fmt(llm.get('wall_p95_s'), ' s')} p95",
          f"{fmt(llm.get('n'))} Chats, {fmt(llm.get('ok'))} OK"),
@@ -256,7 +268,7 @@ def render_solo(d):
          f"RTF {fmt(stt.get('rtf_mean'))} · {fmt(stt.get('wall_mean_s'), ' s')} Ø",
          f"RTF {fmt(whisper.get('rtf_mean'))} (eigener Audio-Lauf)",
          f"{fmt(stt.get('n'))} Clips, {fmt(stt.get('ok'))} OK"),
-        ("Embeddings", "bge-m3 (:11536)",
+        ("Embeddings", "Qwen3-Embedding-4B (:11536)",
          f"{fmt(svc(mix, 'full', 'embed').get('wall_mean_s'), ' s')} Ø",
          f"p95 {fmt(svc(mix, 'full', 'embed').get('wall_p95_s'), ' s')}", "RAG-Dauerläufer"),
     ]
@@ -375,16 +387,17 @@ def render_install(d):
 <pre>git clone https://github.com/fr4iser90/strix-halo-llm.git
 cd strix-halo-llm
 ./stack setup        # Wizard: Preset wählen → Modelle laden → Image bauen → up → Smoke
-./stack up           # startet STACK_ENGINES (Default: llama,piper,whisper,comfyui)
+./stack up           # startet STACK_ENGINES (Default: gufo,llama,piper,whisper,comfyui)
 ./bench smoke        # HTTP-Health aller Engines</pre>
 <p class='note'>Ohne Wizard: <code>.env.example</code> → <code>.env</code> kopieren, Pfade setzen,
-<code>./model-dl.sh download</code>, <code>./scripts/fetch-llama.sh &amp;&amp; ./engines/llama-cpp/build-nix-image.sh</code>, <code>./stack up</code>.</p>
+<code>./model-dl.sh download</code>, gufo-Install (<code>engines/gufo/install/install.sh --enable llm</code>),
+für RAG zusätzlich <code>./scripts/fetch-llama.sh &amp;&amp; ./engines/llama-cpp/build-nix-image.sh</code>, dann <code>./stack up</code>.</p>
 <h3>Presets (<code>./stack defaults</code>)</h3>
 <table><thead><tr><th>Preset</th><th>Engines</th><th>Für wen</th></tr></thead><tbody>
-<tr><td><strong>Home</strong> (empfohlen)</td><td>llama + piper + whisper + comfyui</td><td>Chat, Diktat, Sprachausgabe, Bild — ohne gufo</td></tr>
-<tr><td><strong>Home + gufo</strong></td><td>+ gufo (:8080)</td><td>zusätzlich Vision (Bild rein) + Extensions (rerank/asr/tts/image)</td></tr>
-<tr><td><strong>LLM only</strong></td><td>llama</td><td>nur Chat — maximaler RAM-/GTT-Spielraum fürs Modell</td></tr>
-<tr><td><strong>Voice only</strong></td><td>piper + whisper</td><td>nur Sprach-I/O ohne LLM</td></tr>
+<tr><td><strong>Alles</strong> (empfohlen)</td><td>gufo + llama (RAG) + piper + whisper + comfyui</td><td>Chat + Vision, Diktat, Sprachausgabe, Bild, RAG</td></tr>
+<tr><td><strong>+ Image</strong></td><td>gufo + piper + whisper + comfyui</td><td>Chat + Vision + Sprach-I/O + Bild — ohne RAG</td></tr>
+<tr><td><strong>+ Voice</strong></td><td>gufo + piper + whisper</td><td>Chat + Vision + Sprach-I/O — ohne Bild/RAG</td></tr>
+<tr><td><strong>LLM only</strong></td><td>gufo</td><td>nur Chat — maximaler RAM-/GTT-Spielraum fürs Modell</td></tr>
 </tbody></table>
 <h3>Plattformen</h3>
 <div class='scroll'><table><thead><tr><th>OS</th><th>Status</th><th>Anmerkung</th></tr></thead><tbody>{plat_rows}</tbody></table></div>
@@ -401,16 +414,10 @@ def render(d):
     vcls = {"OK": "ok", "WARN": "warn", "FAIL": "bad"}.get(verdict, "mut")
     vbadge = f" <span class='badge {vcls}'>{html.escape(verdict)}</span>" if verdict else ""
 
-    host_bits = []
-    if host.get("hostname"):
-        cpu = host.get("cpu") or ""
-        ram = host.get("ram_gib")
-        host_bits.append(html.escape(str(host.get("hostname"))))
-        if cpu:
-            host_bits.append(html.escape(cpu))
-        if ram:
-            host_bits.append(f"{fmt(ram, ' GiB RAM')}")
-    host_line = " · ".join(host_bits) if host_bits else "AMD Strix Halo (Referenz-Host, 128 GB unified)"
+    # Host-Zeile = Referenz-Host der Messwerte (Strix Halo). host.json ist der
+    # Snapshot des PUBLISH-Hosts und darf die Page nicht mit Fremd-Hardware
+    # (z.B. Gaming-PC) betiteln — die Zahlen stammen vom Mess-Host.
+    host_line = "AMD Strix Halo — Referenz-Host (128 GB unified)"
 
     return f"""<!DOCTYPE html>
 <html lang="de">
@@ -425,7 +432,7 @@ def render(d):
 <p class="sub">Ein Klonen → Installieren → Starten → Messen: kompletter lokaler Stack
 (LLM · Bild · Sprach-Ein/Ausgabe · RAG) auf einem AMD Strix Halo mit unified memory.
 Alle Zahlen auf dieser Seite sind <strong>Messwerte</strong>, keine Schätzungen —
-LLM: {html.escape(str(model))} via llama.cpp (Vulkan), gufo als optionales Vision-Add-on.</p>
+LLM: {html.escape(str(model))} via gufo (:8080) — llama.cpp nur als RAG-Teil (embeddings/extractor).</p>
 <p class="note">{host_line} · Datenstand: {html.escape(stamp_date(stamp))} · generado {generated}</p>
 
 <h2>1 · Der Stack — Komponenten &amp; Ressourcen</h2>
@@ -450,10 +457,10 @@ Durchschnittswerte des Referenz-Laufs (solo bzw. Vollast, sofern nicht anders ma
 
 <footer>
 Daten: <code>output/bench/{{mix,audio,image}}/latest/*.json</code> → gebaut mit
-<code>./bench publish</code> · llama.cpp-Pin: <code>docs/llama-pin.md</code> (upstream master, Qwen4/qwen4exp mainline).<br>
+<code>./bench publish</code> · Chat = gufo (:8080) · llama.cpp-Pin (nur RAG-Teil): <code>docs/llama-pin.md</code>.<br>
 Repo: <a href="https://github.com/fr4iser90/strix-halo-llm">github.com/fr4iser90/strix-halo-llm</a> —
 Klonen, <code>./stack setup</code>, fertig. Vergleichs-Suiten (halogen/capacity/quality/…) wurden entfernt —
-Qwen4-35B-A3B ist der einzige Chat-Stack; Historie: git log.
+Qwen4-35B-A3B via gufo ist der einzige Chat-Stack; Historie: git log.
 </footer>
 </div></body></html>
 """

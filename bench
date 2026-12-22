@@ -55,7 +55,7 @@ Stack (any engines):
   ./stack status
 
 Quick recipes:
-  ./stack up llama,piper,whisper && ./bench smoke
+  ./stack up && ./bench smoke            # Default-Stack: gufo + RAG + voice + image
   ./bench audio --engine piper,whisper
   ./bench image                          # comfyui s/Bild
   ./bench mix --quick                    # simultaneous smoke
@@ -74,7 +74,7 @@ Bench recipes — pick a goal (you do NOT need every suite)
      (suite: models.ini Qwen4; daily routers stopped, then restored)
 
   B. Stack health (not a load bench)
-     ./stack up llama,piper,whisper,comfyui && ./bench smoke
+     ./stack up && ./bench smoke
 
   C. Voice latency                        ~5 min
      ./bench audio --engine piper         # TTS RTF
@@ -90,10 +90,10 @@ Bench recipes — pick a goal (you do NOT need every suite)
      Messet Degradation pro Service + RAM/GTT/Power/Temp-Timeline → summary.md
 
 Engines / ports:
-  llama (Qwen4 chat)  :11535   embeddings :11536   extractor :11539
-  gufo (optional)     :8080    (rerank :11540, sidecar :9105)
+  gufo (Chat Qwen4)   :8080    (rerank :11540)
+  llama.cpp (nur RAG) :11536 embeddings   :11539 extractor
   whisper / piper     :9000 / :9001
-  comfyui             :8189
+  comfyui             :8189    (sidecar :9105)
 
 Interactive:  ./bench
 EOF

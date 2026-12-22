@@ -42,7 +42,9 @@ rm -f "$DST/context.html" "$DST/quality.html" "$DST/ops.html" "$DST/planner.html
       "$DST/index.md" 2>/dev/null || true
 
 copy_if "$SRC/index.html" "$DST/index.html"
-copy_if "$SRC/host.json" "$DST/host.json"
+# host.json (Snapshot des Publish-Hosts) bleibt lokal — die Page zeigt die
+# Referenz-Host-Zeile der Messwerte, nicht die Hardware des Publish-Rechners.
+rm -f "$DST/host.json"
 copy_if "$SRC/mix/latest/mix-summary.json" "$DST/mix/latest/mix-summary.json"
 copy_if "$SRC/audio/latest/piper-summary.json" "$DST/audio/latest/piper-summary.json"
 copy_if "$SRC/audio/latest/whisper-summary.json" "$DST/audio/latest/whisper-summary.json"
@@ -75,8 +77,7 @@ Statische Seite aus **gemessenen** Bench-Läufen:
 - `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
   Vollast-Metrics, mehrsprachige Beispiel-Anfragen, Install-Quickstart
 - `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
-- `host.json` — Hardware-Snapshot des Publish-Hosts
-- `llama-pin.md` — llama.cpp-Build-Pin (upstream master, Qwen4 mainline)
+- `llama-pin.md` — llama.cpp-Build-Pin (nur RAG-Teil; Chat läuft über gufo)
 
 Enable once per fork:
 

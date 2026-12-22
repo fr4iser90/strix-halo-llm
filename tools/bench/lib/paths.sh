@@ -39,11 +39,12 @@ if [[ -z "${COMFY_DATA:-}" ]]; then
 fi
 COMFY_MODELS="${COMFY_MODELS:-$COMFY_DATA/models}"
 
-# Home-stack defaults without .env (Qwen4 chat via llama.cpp + voice + image).
-# gufo is an optional add-on (vision/extensions) — see ./stack defaults.
-: "${STACK_ENGINES:=llama,piper,whisper,comfyui}"
-: "${LLAMA_SERVICES:=llama,llama-embeddings}"
-: "${SMOKE_ENGINES:=llama,comfyui,piper,whisper}"
+# Home-stack defaults without .env: gufo = Chat (Qwen4-35B-A3B, :8080, Vision
+# via mmproj) + voice (whisper/piper) + image (comfyui). llama.cpp serves ONLY
+# the RAG pair (embeddings :11536 + extractor :11539) — see ./stack defaults.
+: "${STACK_ENGINES:=gufo,llama,piper,whisper,comfyui}"
+: "${LLAMA_SERVICES:=llama-embeddings,llama-extractor}"
+: "${SMOKE_ENGINES:=gufo,embeddings,extractor,comfyui,piper,whisper}"
 : "${GUFO_MODEL:=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
 : "${GUFO_MMPROJ:=/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf}"
 : "${GUFO_CONTEXT:=262144}"

@@ -5,8 +5,9 @@
 #   ./stack setup           # first-boot wizard
 #   ./stack up|down|status|restart [engines]
 #
-# Engines: llama | gufo | piper | whisper | comfyui
-# llama: LLAMA_SERVICES=… (subset von llama,llama-embeddings,llama-extractor)
+# Engines: gufo (Chat) | llama (nur RAG) | piper | whisper | comfyui
+# llama: LLAMA_SERVICES=llama-embeddings,llama-extractor (Chat-Router :11535
+# nur für Experimente — der Stack-Chat läuft über gufo :8080)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,11 +39,11 @@ Usage: ./stack [<command>] [engine[,engine…]]
   models        list missing/present weights (model-dl.sh list)
   help
 
-Engines: llama · gufo · piper · whisper · comfyui
+Engines: gufo (Chat) · llama (nur RAG: embeddings+extractor) · piper · whisper · comfyui
 
 Defaults live in paths.sh / compose (no .env required). Optional overrides:
-  STACK_ENGINES=llama,piper,whisper,comfyui
-  LLAMA_SERVICES=llama,llama-embeddings
+  STACK_ENGINES=gufo,llama,piper,whisper,comfyui
+  LLAMA_SERVICES=llama-embeddings,llama-extractor
   GUFO_MODEL=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
   GUFO_MMPROJ=/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf
   GUFO_SESSIONS=4
@@ -282,7 +283,7 @@ stack_status() {
   probe "embeddings" "http://127.0.0.1:11536/v1/models" || true
   probe "piper"    "http://127.0.0.1:${PIPER_PUBLISH_PORT:-9001}/" || true
   probe "whisper"  "http://127.0.0.1:${WHISPER_PUBLISH_PORT:-9000}/" || true
-  probe "llama"    "http://127.0.0.1:11535/v1/models" || true
+  probe "extractor" "http://127.0.0.1:11539/v1/models" || true
   probe "gufo"     "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/ready" || \
     probe "gufo"   "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/v1/models" || true
   probe "comfyui"  "http://127.0.0.1:${COMFY_PUBLISH_PORT:-8189}/system_stats" || true
@@ -303,9 +304,9 @@ resolve_engines() {
   if [[ -n "$arg" ]]; then
     list="$(normalize_list "$arg")"
   else
-    list="$(normalize_list "${STACK_ENGINES:-llama,piper,whisper,comfyui}")"
+    list="$(normalize_list "${STACK_ENGINES:-gufo,llama,piper,whisper,comfyui}")"
   fi
-  [[ -n "$list" ]] || die "no engines (set STACK_ENGINES or pass llama,piper,…)"
+  [[ -n "$list" ]] || die "no engines (set STACK_ENGINES or pass gufo,piper,…)"
   printf '%s' "$list"
 }
 
@@ -335,31 +336,31 @@ cmd_defaults() {
   local choice root_models
   ensure_env_file
   choice="$(pick 'Default stack preset (writes .env):' \
-    'Home: Qwen4 chat + embeddings + TTS + STT + Image-Gen (empfohlen)' \
-    'Home + gufo: wie Home, plus gufo (Vision/Extensions-Add-on)' \
-    'LLM only: Qwen4 chat' \
-    'Voice only: TTS + STT (ohne LLM)' \
+    'Alles (empfohlen): gufo Chat + RAG (embed/extractor) + Voice + Image' \
+    '+ Image: gufo Chat + Voice + Image-Gen (ohne RAG)' \
+    '+ Voice: gufo Chat + TTS + STT (ohne Image/RAG)' \
+    'LLM only: gufo Chat' \
     'Cancel')"
   case "$choice" in
-    *'Home + gufo'*)
+    *'Alles'*)
       env_set STACK_ENGINES "gufo,llama,piper,whisper,comfyui"
-      env_set LLAMA_SERVICES "llama,llama-embeddings"
-      env_set SMOKE_ENGINES "gufo,llama,comfyui,piper,whisper"
+      env_set LLAMA_SERVICES "llama-embeddings,llama-extractor"
+      env_set SMOKE_ENGINES "gufo,embeddings,extractor,comfyui,piper,whisper"
       ;;
-    Home*)
-      env_set STACK_ENGINES "llama,piper,whisper,comfyui"
-      env_set LLAMA_SERVICES "llama,llama-embeddings"
-      env_set SMOKE_ENGINES "llama,comfyui,piper,whisper"
+    *'+ Image'*)
+      env_set STACK_ENGINES "gufo,piper,whisper,comfyui"
+      sed -i '/^LLAMA_SERVICES=/d' "$ROOT/.env" 2>/dev/null || true
+      env_set SMOKE_ENGINES "gufo,comfyui,piper,whisper"
+      ;;
+    *'+ Voice'*)
+      env_set STACK_ENGINES "gufo,piper,whisper"
+      sed -i '/^LLAMA_SERVICES=/d' "$ROOT/.env" 2>/dev/null || true
+      env_set SMOKE_ENGINES "gufo,piper,whisper"
       ;;
     *'LLM only'*)
-      env_set STACK_ENGINES "llama"
-      env_set LLAMA_SERVICES "llama"
-      env_set SMOKE_ENGINES "llama"
-      ;;
-    *'Voice only'*)
-      env_set STACK_ENGINES "piper,whisper"
+      env_set STACK_ENGINES "gufo"
       sed -i '/^LLAMA_SERVICES=/d' "$ROOT/.env" 2>/dev/null || true
-      env_set SMOKE_ENGINES "piper,whisper"
+      env_set SMOKE_ENGINES "gufo"
       ;;
     *) echo "cancelled."; return 0 ;;
   esac
