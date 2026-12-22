@@ -68,6 +68,8 @@ TR = {
         "th_service": "Service", "th_core": "Core metric", "th_more": "More", "th_load": "Load",
         "src_note": "Source: mix run {stamp} (reference host) + image/audio latest",
         "src_none": "no data",
+        "s2_stt_note": ("STT default = iGPU (Vulkan image, measured 2026-12-22): RTF {gpu} on the "
+                        "own audio run vs {cpu} on CPU — opt-out: <code>WHISPER_VULKAN=0</code>."),
         "s3": "3 · Simultaneous full load — everything at once",
         "th_solo": "solo", "th_full": "Full load (everything at once)", "th_delta": "Δ",
         "k_jobs": "Jobs", "k_jobs_s": "4 phases: llm → audio → llm-image → full",
@@ -185,6 +187,8 @@ TR = {
         "th_service": "Service", "th_core": "Kern-Metric", "th_more": "Weitere", "th_load": "Last",
         "src_note": "Quelle: mix-Lauf {stamp} (Referenz-Host) + image/audio-Latest",
         "src_none": "keine Daten",
+        "s2_stt_note": ("STT-Default = iGPU (Vulkan-Image, gemessen 22.12.2026): RTF {gpu} im eigenen "
+                        "Audio-Lauf vs {cpu} auf CPU — Opt-out: <code>WHISPER_VULKAN=0</code>."),
         "s3": "3 · Simultane Vollast — alles gleichzeitig",
         "th_solo": "solo", "th_full": "Vollast (alles gleichzeitig)", "th_delta": "Δ",
         "k_jobs": "Jobs", "k_jobs_s": "4 Phasen: llm → audio → llm-image → full",
@@ -304,11 +308,15 @@ def load_json(path: Path):
 
 
 def load_data():
+    whisper_cpu = None
+    for p in sorted((BENCH / "audio" / "latest").glob("whisper-summary-cpu-*.json")):
+        whisper_cpu = load_json(p)
     return {
         "mix": load_json(BENCH / "mix" / "latest" / "mix-summary.json"),
         "image": load_json(BENCH / "image" / "latest" / "image-summary.json"),
         "piper": load_json(BENCH / "audio" / "latest" / "piper-summary.json"),
         "whisper": load_json(BENCH / "audio" / "latest" / "whisper-summary.json"),
+        "whisper_cpu": whisper_cpu,
         "host": load_json(BENCH / "host.json"),
         "ex_en": load_json(BENCH / "examples-en" / "examples.json"),
         "ex_de": load_json(BENCH / "examples-de" / "examples.json"),
@@ -417,8 +425,8 @@ COMPONENTS = {
          "~17.4 GB (diffusion 7.3 + text encoder 9.4 + vae 0.7)", "burst load; GTT split with LLM measurable"),
         ("TTS", "Piper · de_DE-thorsten-high", "9001", "piper (CPU)", "~64 MB voice",
          "CPU, millisecond latency"),
-        ("STT", "whisper.cpp · large-v3", "9000", "whisper.cpp (CPU default, Vulkan opt-in)", "~3.1 GB",
-         "CPU-only on reference host measured (RTF 1.6–4.5)"),
+        ("STT", "whisper.cpp · large-v3", "9000", "whisper.cpp (Vulkan default on iGPU · CPU opt-out WHISPER_VULKAN=0)", "~3.1 GB",
+         "GPU measured 2026-12-22: RTF 0.21 (CPU was 4.54)"),
         ("Rerank", "qwen3-reranker-0.6b", "11540", "gufo extension", "~0.6 GB",
          "gufo serve rerank — RAG fine-tuning"),
         ("Sidecar", "power/thermal sampling for benches", "9105", "llm-source-sidecar", "—",
@@ -436,8 +444,8 @@ COMPONENTS = {
          "~17,4 GB (diffusion 7,3 + text_encoder 9,4 + vae 0,7)", "Burst-Last; GTT-Split mit LLM messbar"),
         ("TTS", "Piper · de_DE-thorsten-high", "9001", "piper (CPU)", "~64 MB Voice",
          "CPU, Millisekunden-Latenz"),
-        ("STT", "whisper.cpp · large-v3", "9000", "whisper.cpp (CPU default, Vulkan opt-in)", "~3,1 GB",
-         "CPU-only auf Referenz-Host gemessen (RTF 1,6–4,5)"),
+        ("STT", "whisper.cpp · large-v3", "9000", "whisper.cpp (Vulkan-Default auf iGPU · CPU-Opt-out WHISPER_VULKAN=0)", "~3,1 GB",
+         "GPU gemessen 22.12.2026: RTF 0,21 (CPU war 4,54)"),
         ("Rerank", "qwen3-reranker-0,6b", "11540", "gufo Extension", "~0,6 GB",
          "gufo serve rerank — RAG-Feinschliff"),
         ("Sidecar", "Power/Thermal-Sampling für Benches", "9105", "llm-source-sidecar", "—",
@@ -730,10 +738,16 @@ def render_solo(d):
     )
     stamp = (mix or {}).get("stamp")
     src = (T("src_note").format(stamp=html.escape(str(stamp))) if stamp else T("src_none"))
+    wc = d.get("whisper_cpu") or {}
+    w = d.get("whisper") or {}
+    stt_note = ""
+    if wc.get("rtf_mean") is not None and w.get("rtf_mean") is not None:
+        stt_note = ("<p class='note'>" + T("s2_stt_note").format(
+            gpu=fmt(w.get("rtf_mean")), cpu=fmt(wc.get("rtf_mean"))) + "</p>")
     return (
         f"<div class='scroll'><table><thead><tr><th>{T('th_service')}</th><th>{T('th_core')}</th>"
         f"<th>{T('th_more')}</th><th>{T('th_load')}</th></tr></thead><tbody>" + tr + "</tbody></table></div>"
-        f"<p class='note'>{src}</p>"
+        f"<p class='note'>{src}</p>" + stt_note
     )
 
 

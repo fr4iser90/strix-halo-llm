@@ -10,15 +10,18 @@ services:
     build:
       context: .
       args:
-        GGML_VULKAN: ${WHISPER_VULKAN:-0}
+        # Vulkan-Backend ist Default (gemessen 22.12.2026: RTF 0.21 GPU vs 4.54 CPU).
+        # CPU-Opt-out: WHISPER_VULKAN=0.
+        GGML_VULKAN: ${WHISPER_VULKAN:-1}
     container_name: whisper-cpp
     restart: unless-stopped
     ports:
       - "${WHISPER_PUBLISH_PORT:-9000}:8080"
     volumes:
       - ${STT_MODELS:?set STT_MODELS to host stt dir}:/models:ro
-    # GPU-Passthrough (schadet der CPU-Variante nicht). Opt-in GPU:
-    #   WHISPER_VULKAN=1 WHISPER_DEVICE=Vulkan → large-v3 auf der iGPU.
+    # GPU-Passthrough für den Vulkan-Standard (schadet einem CPU-Build nicht).
+    # WHISPER_DEVICE = GPU-Index (Integer, Default 0) — NICHT "Vulkan";
+    # der Vulkan-Build nutzt die GPU per Default (--no-gpu = Ausnahme).
     devices:
       - /dev/dri
     command: >
