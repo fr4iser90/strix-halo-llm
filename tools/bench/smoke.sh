@@ -2,11 +2,11 @@
 # Multi-engine smoke: are the services you care about answering HTTP?
 #
 #   ./bench smoke
-#   ./bench smoke llama,halogen,piper
+#   ./bench smoke llama,gufo,piper
 #   SMOKE_ENGINES=llama,gufo,whisper ./bench smoke
 #
-# This is NOT "coexist capacity" (that = two llama.cpp LLM routers under KV load).
-# Smoke = stack health across engines.
+# Smoke = stack health across engines (HTTP readiness, not load).
+# Simultaneous multi-engine LOAD = ./bench mix.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -29,10 +29,8 @@ Usage: ./bench smoke [engine[,engine…]]
 
 Check HTTP readiness for each engine. Default: SMOKE_ENGINES or STACK_ENGINES or llama.
 
-Engines: llama | halogen | gufo | piper | whisper | comfyui | rerank | all
+Engines: llama | gufo | piper | whisper | comfyui | rerank | all
 
-Note: sched --scenario coexist_capacity / dual_llm is ONLY two llama routers
-(sticky+lab) under memory load — not piper/whisper/halogen together.
 Simultaneous multi-engine LOAD = ./bench mix (not this suite).
 EOF
 }
@@ -43,20 +41,9 @@ bad() { printf '  FAIL %-12s %s\n' "$1" "$2"; FAIL=1; }
 FAIL=0
 
 check_llama() {
-  local u
-  for u in \
-    "http://127.0.0.1:11535/v1/models|llama:11535" \
-    "http://127.0.0.1:11538/v1/models|llama-coder:11538"; do
-    IFS='|' read -r url label <<<"$u"
-    if curl -sfS --max-time 4 "$url" >/dev/null 2>&1; then ok "$label" "$url"
-    else bad "$label" "$url"; fi
-  done
-}
-
-check_halogen() {
-  local url="http://127.0.0.1:8731/v1/models"
-  if curl -sfS --max-time 4 "$url" >/dev/null 2>&1; then ok "halogen" "$url"
-  else bad "halogen" "$url (set HALOGEN_MODELS + ./stack up halogen)"; fi
+  local url="http://127.0.0.1:11535/v1/models"
+  if curl -sfS --max-time 4 "$url" >/dev/null 2>&1; then ok "llama:11535" "$url"
+  else bad "llama:11535" "$url (./stack up llama)"; fi
 }
 
 check_gufo() {
@@ -104,14 +91,13 @@ check_rerank() {
 run_one() {
   case "$1" in
     llama|llama.cpp) check_llama ;;
-    halogen|halogen-flash) check_halogen ;;
     gufo) check_gufo ;;
     piper|tts) check_piper ;;
     whisper|stt) check_whisper ;;
     comfyui|comfy|image|imagegen) check_comfyui ;;
     rerank) check_rerank ;;
     all)
-      check_llama; check_halogen; check_gufo; check_piper; check_whisper
+      check_llama; check_gufo; check_piper; check_whisper
       check_comfyui; check_rerank
       ;;
     *) die "unknown engine: $1" ;;

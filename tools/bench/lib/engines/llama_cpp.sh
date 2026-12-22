@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # Engine adapter: llama.cpp
 #
-# Multi-instance (separate containers):
-#   sticky/coder/lab/rag  — warm daily routers
-#   bench a/b             — profile bench (not restored as "daily")
+# Services: llama (:11535 chat, always) + llama-embeddings/llama-extractor
+# (profile rag). Qwen4-35B-A3B ist der einzige Chat-Stack.
 #
 # stop_daily: snapshot which trackable services were Running, then stop them.
-# restore_daily: start exactly that snapshot (not a hardcoded sticky list).
-# Optional override: LLAMA_DAILY_SERVICES=… only if no snapshot was taken.
+# restore_daily: start exactly that snapshot (not a hardcoded list).
 #
 # shellcheck shell=bash
 
@@ -32,17 +30,15 @@ _llama_log() {
   fi
 }
 
-# Services we may stop/restore for GPU benches (not llama-bench-a/b).
+# Services we may stop/restore for GPU benches.
 _llama_trackable_services() {
-  printf '%s\n' llama llama-coder llama-lab llama-embeddings llama-extractor
+  printf '%s\n' llama llama-embeddings llama-extractor
 }
 
 # compose service → docker container_name
 _llama_container_name() {
   case "$1" in
     llama) printf '%s\n' "llama-router" ;;
-    llama-coder) printf '%s\n' "llama-router-coder" ;;
-    llama-lab) printf '%s\n' "llama-router-lab" ;;
     *) printf '%s\n' "$1" ;;
   esac
 }
@@ -59,8 +55,6 @@ _llama_profiles_for_services() {
   for s in "$@"; do
     case "$s" in
       llama-embeddings|llama-extractor) out+=(--profile rag) ;;
-      llama-lab) out+=(--profile lab) ;;
-      llama-bench-a|llama-bench-b) out+=(--profile bench) ;;
     esac
   done
   local -a uniq=() p
@@ -85,40 +79,11 @@ _llama_up_named() {
 }
 
 engine_llama_cpp_base_url() {
-  printf '%s\n' "${CAPACITY_URL_A:-${QUALITY_BASE_URL:-http://127.0.0.1:11601}}"
+  printf '%s\n' "${LLAMA_BASE_URL:-http://127.0.0.1:11535}"
 }
 
 engine_llama_cpp_max_instances() {
   printf '%s\n' "${LLAMA_MAX_INSTANCES:-4}"
-}
-
-# Legacy helper: explicit list from env (only if no live snapshot).
-engine_llama_cpp_daily_services() {
-  local s
-  local -a _ds=()
-  [[ -v LLAMA_DAILY_SERVICES ]] || return 0
-  IFS=',' read -r -a _ds <<< "${LLAMA_DAILY_SERVICES}"
-  for s in "${_ds[@]}"; do
-    s="${s// /}"
-    [[ -n "$s" ]] && printf '%s\n' "$s"
-  done
-}
-
-engine_llama_cpp_bench_services() {
-  printf '%s\n' "llama-bench-a"
-  printf '%s\n' "llama-bench-b"
-}
-
-_llama_compose() {
-  local vk="${VK_COMPOSE:-$ENGINE_LLAMA_DIR/compose.yaml}"
-  local bench="${BENCH_COMPOSE:-$vk}"
-  if [[ "$bench" == "$vk" ]] || [[ "$(basename "$bench")" == "$(basename "$vk")" ]]; then
-    bench_docker_compose "$vk" "$@"
-  elif [[ -f "$bench" ]]; then
-    bench_docker_compose "$vk" -f "$bench" "$@"
-  else
-    bench_docker_compose "$vk" "$@"
-  fi
 }
 
 # Record running trackable services, then stop them for clean GPU.
@@ -164,10 +129,10 @@ engine_llama_cpp_stop_daily() {
   fi
 }
 
-# Restore exactly what stop_daily snapped (or LLAMA_DAILY_SERVICES if no snapshot).
+# Restore exactly what stop_daily snapped.
 engine_llama_cpp_restore_daily() {
   [[ "${BENCH_NO_RESTORE:-0}" == "1" ]] && return 0
-  local backend="${BENCH_RESTORE_BACKEND:-${CAPACITY_BACKEND:-vulkan}}"
+  local backend="${BENCH_RESTORE_BACKEND:-vulkan}"
   local vk="${VK_COMPOSE:-$ENGINE_LLAMA_DIR/compose.yaml}"
   local rocm="${ROCM_COMPOSE:-$ENGINE_LLAMA_DIR/compose.rocm.yaml}"
   local -a svc=()
@@ -178,10 +143,8 @@ engine_llama_cpp_restore_daily() {
     if [[ -n "${LLAMA_RESTORE_SNAPSHOT:-}" ]]; then
       IFS=',' read -r -a svc <<< "$LLAMA_RESTORE_SNAPSHOT"
     fi
-  elif [[ -v LLAMA_DAILY_SERVICES ]]; then
-    mapfile -t svc < <(engine_llama_cpp_daily_services)
   else
-    _llama_log "llama.cpp restore: no snapshot and no LLAMA_DAILY_SERVICES — skip"
+    _llama_log "llama.cpp restore: no snapshot — skip"
     return 0
   fi
 
@@ -203,7 +166,7 @@ engine_llama_cpp_restore_daily() {
   case "$backend" in
     rocm)
       [[ -f "$rocm" ]] || return 0
-      bench_docker_compose "$vk" stop llama llama-coder llama-embeddings llama-extractor 2>/dev/null || true
+      bench_docker_compose "$vk" stop llama llama-embeddings llama-extractor 2>/dev/null || true
       _llama_up_named "$rocm" "${svc[@]}"
       ;;
     both|all)
@@ -220,33 +183,8 @@ engine_llama_cpp_restore_daily() {
   esac
 }
 
-engine_llama_cpp_stop_bench() {
-  _llama_log "llama.cpp stop bench profile"
-  _llama_compose --profile bench stop llama-bench-a llama-bench-b 2>/dev/null || true
-}
-
-engine_llama_cpp_start_bench() {
-  local n="${1:-1}"
-  local -a targets=()
-
-  bench_engine_guard_start "llama.cpp" "$n" || return 1
-
-  case "$n" in
-    1) targets=(llama-bench-a) ;;
-    2) targets=(llama-bench-a llama-bench-b) ;;
-    *)
-      printf 'error: llama bench instances must be 1 or 2 (got %s)\n' "$n" >&2
-      return 1
-      ;;
-  esac
-
-  engine_llama_cpp_stop_daily
-  _llama_log "llama.cpp start bench: ${targets[*]}"
-  _llama_compose --profile bench up -d "${targets[@]}"
-}
-
 engine_llama_cpp_prepare() {
-  _llama_log "llama.cpp ready (restore=snapshot-of-running; override LLAMA_DAILY_SERVICES if no snapshot)"
+  _llama_log "llama.cpp ready (restore=snapshot-of-running)"
   return 0
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Download models from Hugging Face into MODELS_ROOT layout:
-#   gguf/chat|embeddings|extractor  ·  tts/  ·  stt/  ·  hgn/<pack>/
+#   gguf/chat|embeddings|extractor  ·  tts/  ·  stt/
 # Works on NixOS, Debian/Ubuntu, Fedora, Arch, etc. (installs hf CLI if missing).
 set -euo pipefail
 
@@ -12,7 +12,7 @@ if [[ -f "$SCRIPT_DIR/.env" ]]; then
   source "$SCRIPT_DIR/.env"
   set +a
 fi
-# Parent of gguf/hgn/stt/tts. Default: ~/data/models if present, else ./models
+# Parent of gguf/stt/tts. Default: ~/data/models if present, else ./models
 if [[ -z "${MODELS_ROOT:-}" ]]; then
   if [[ -d "${HOME}/data/models" ]]; then
     MODELS_ROOT="${HOME}/data/models"
@@ -37,7 +37,7 @@ Commands:
   download          Missing models referenced by models.ini (+ embeddings/extractor)
   download <name>   Download by partial filename (also heavy catalog / TTS / STT)
   install-cli       Install huggingface-cli only
-  init-dirs         Create MODELS_ROOT/{gguf,hgn,stt,tts}/…
+  init-dirs         Create MODELS_ROOT/{gguf,stt,tts}/…
 
 Environment:
   MODELS_ROOT       Parent tree — default ~/data/models if that dir exists, else ./models
@@ -198,7 +198,6 @@ init_dirs() {
     "$MODELS_ROOT/gguf/embeddings" \
     "$MODELS_ROOT/gguf/extractor" \
     "$MODELS_ROOT/gguf/multimodal" \
-    "$MODELS_ROOT/hgn" \
     "$MODELS_ROOT/stt" \
     "$MODELS_ROOT/tts" \
     "$MODELS_ROOT/.cache/hf-dl"
@@ -211,7 +210,7 @@ init_dirs() {
 normalize_subdir() {
   local sub="$1"
   case "$sub" in
-    gguf/*|hgn/*|stt/*|tts/*|hgn|stt|tts) printf '%s' "$sub" ;;
+    gguf/*|stt/*|tts/*|stt|tts) printf '%s' "$sub" ;;
     *) printf 'gguf/%s' "$sub" ;;
   esac
 }

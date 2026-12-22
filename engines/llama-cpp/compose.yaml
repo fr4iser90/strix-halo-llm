@@ -1,20 +1,22 @@
-# Sticky chat (:11535) + sticky coder (:11538) always.
-# Optional profiles:
-#   --profile rag    → embeddings (:11536) + extractor (:11539)
-#   --profile lab    → lab swap pool (:11537)
-#   --profile bench  → capacity routers :11601 / :11602 (stickys untouched)
+# Qwen4 daily chat (:11535) always. Optional rag profile:
+#   --profile rag → embeddings (:11536) + extractor (:11539)
 #
 # From engines/llama-cpp/:
 #   docker compose --env-file ../../.env up -d
-#   docker compose --env-file ../../.env --profile rag --profile lab up -d
-#   docker compose --env-file ../../.env --profile bench up -d llama-bench-a
+#   docker compose --env-file ../../.env --profile rag up -d
 #
 # Weights: MODELS_DIR (GGUF tree). Default ../../models/gguf
 #   Jarvis: MODELS_DIR=$HOME/data/models/gguf
 # Web UI: LLAMA_WEBUI=false in .env → API-only. Default: true.
 #
 # Image: llama-cpp-vulkan-nix — build: ./build-nix-image.sh
+#   Source-Pin: scripts/fetch-llama.sh (default: upstream master — Qwen4/
+#   qwen4exp ist mainline; Vulkan-Flake-Package `vulkan`).
 # Other AMD: compose.rocm.yaml (see HARDWARE.md). No NVIDIA/CUDA in this repo.
+#
+# Frühere Router (sticky coder :11538, lab :11537, bench-a/b :11601/:11602)
+# wurden entfernt — Qwen4-35B-A3B ist der einzige Chat-Stack (Repo-Zweck:
+# clone → install → laufen → messen). Historie: git log.
 name: llama-cpp-vulkan
 
 x-llama-gpu: &llama-gpu
@@ -56,44 +58,6 @@ services:
         "--models-max", "1",
       ]
 
-  llama-coder:
-    <<: *llama-gpu
-    container_name: llama-router-coder
-    volumes:
-      - ${MODELS_DIR:-../../models/gguf}:/models
-      - ./models-coder.ini:/etc/llama-cpp/models.ini:ro
-      - /dev/dri:/dev/dri
-      - *entrypoint-mount
-    ports:
-      - "11538:8080"
-    command:
-      [
-        "--host", "0.0.0.0",
-        "--port", "8080",
-        "--models-preset", "/etc/llama-cpp/models.ini",
-        "--models-max", "1",
-      ]
-
-  llama-lab:
-    <<: *llama-gpu
-    profiles: ["lab"]
-    container_name: llama-router-lab
-    volumes:
-      - ${MODELS_DIR:-../../models/gguf}:/models
-      - ./models-lab.ini:/etc/llama-cpp/models.ini:ro
-      - /dev/dri:/dev/dri
-      - *entrypoint-mount
-    ports:
-      - "11537:8080"
-    command:
-      [
-        "--host", "0.0.0.0",
-        "--port", "8080",
-        "--models-preset", "/etc/llama-cpp/models.ini",
-        "--models-max", "1",
-        "--sleep-idle-seconds", "900",
-      ]
-
   llama-embeddings:
     <<: *llama-gpu
     profiles: ["rag"]
@@ -130,47 +94,4 @@ services:
         "--port", "8080",
         "--models-preset", "/etc/llama-cpp/models-extractor.ini",
         "--models-max", "1",
-      ]
-
-  # Capacity / quality / sched isolation (not started with plain `up -d`)
-  llama-bench-a:
-    <<: *llama-gpu
-    profiles: ["bench"]
-    container_name: llama-bench-a
-    restart: "no"
-    volumes:
-      - ${MODELS_DIR:-../../models/gguf}:/models
-      - ./models-bench.ini:/etc/llama-cpp/models.ini:ro
-      - /dev/dri:/dev/dri
-      - *entrypoint-mount
-    ports:
-      - "11601:8080"
-    command:
-      [
-        "--host", "0.0.0.0",
-        "--port", "8080",
-        "--models-preset", "/etc/llama-cpp/models.ini",
-        "--models-max", "1",
-        "--sleep-idle-seconds", "900",
-      ]
-
-  llama-bench-b:
-    <<: *llama-gpu
-    profiles: ["bench"]
-    container_name: llama-bench-b
-    restart: "no"
-    volumes:
-      - ${MODELS_DIR:-../../models/gguf}:/models
-      - ./models-bench-b.ini:/etc/llama-cpp/models.ini:ro
-      - /dev/dri:/dev/dri
-      - *entrypoint-mount
-    ports:
-      - "11602:8080"
-    command:
-      [
-        "--host", "0.0.0.0",
-        "--port", "8080",
-        "--models-preset", "/etc/llama-cpp/models.ini",
-        "--models-max", "1",
-        "--sleep-idle-seconds", "900",
       ]

@@ -5,8 +5,8 @@
 #   ./stack setup           # first-boot wizard
 #   ./stack up|down|status|restart [engines]
 #
-# Engines: llama | halogen | gufo | piper | whisper
-# llama: LLAMA_SERVICES=… (subset) OR LLAMA_PROFILES=rag,lab
+# Engines: llama | gufo | piper | whisper | comfyui
+# llama: LLAMA_SERVICES=… (subset von llama,llama-embeddings,llama-extractor)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,17 +38,17 @@ Usage: ./stack [<command>] [engine[,engine…]]
   models        list missing/present weights (model-dl.sh list)
   help
 
-Engines: llama · halogen · gufo · piper · whisper · comfyui
+Engines: llama · gufo · piper · whisper · comfyui
 
 Defaults live in paths.sh / compose (no .env required). Optional overrides:
-  STACK_ENGINES=gufo,llama,piper,whisper,comfyui
-  LLAMA_SERVICES=llama-embeddings
+  STACK_ENGINES=llama,piper,whisper,comfyui
+  LLAMA_SERVICES=llama,llama-embeddings
   GUFO_MODEL=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
   GUFO_MMPROJ=/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf
   GUFO_SESSIONS=4
   GUFO_SPECULATIVE=mtp
   GUFO_EXTRA_ARGS=--context 262144 --max-tokens 32768
-  MODELS_ROOT / MODELS_DIR / GUFO_MODELS / HALOGEN_MODELS / TTS_MODELS / STT_MODELS
+  MODELS_ROOT / MODELS_DIR / GUFO_MODELS / TTS_MODELS / STT_MODELS
   COMFY_DATA / COMFY_MODELS / COMFY_PUBLISH_PORT
 EOF
 }
@@ -152,8 +152,6 @@ engine_compose_up() {
           args+=("$s")
           case "$s" in
             llama-embeddings|llama-extractor) profiles+=(--profile rag) ;;
-            llama-lab) profiles+=(--profile lab) ;;
-            llama-bench-a|llama-bench-b) profiles+=(--profile bench) ;;
           esac
         done
         local -a uniq=()
@@ -169,19 +167,9 @@ engine_compose_up() {
           [[ -n "$p" ]] || continue
           profiles+=(--profile "$p")
         done
-        log "llama up sticky+coder (profiles: ${LLAMA_PROFILES:-none})"
+        log "llama up chat router (profiles: ${LLAMA_PROFILES:-none})"
         bench_docker_compose "$VK_COMPOSE" "${profiles[@]}" up -d
       fi
-      ;;
-    halogen|halogen-flash)
-      [[ -n "${HALOGEN_MODELS:-}" && -d "${HALOGEN_MODELS}" ]] \
-        || die "HALOGEN_MODELS unset or missing (need hgn pack dir with *.hgn + tokenizer/)"
-      log "halogen up HALOGEN_MODELS=$HALOGEN_MODELS"
-      local -a envf=()
-      [[ -f "$ROOT/.env" ]] && envf=(--env-file "$ROOT/.env")
-      (cd "$ENGINE_HALOGEN_DIR" && \
-        HALOGEN_MODELS="$HALOGEN_MODELS" \
-        docker compose "${envf[@]}" -f compose.yaml up -d)
       ;;
     gufo)
       # Native-Install (systemd/~/Documents/gufo) hat Vorrang vor docker compose:
@@ -247,7 +235,7 @@ engine_compose_up() {
         STT_MODELS="$STT_MODELS" WHISPER_MODEL="$WHISPER_MODEL" \
         docker compose "${envf[@]}" -f compose.yaml up -d --build --force-recreate)
       ;;
-    *) die "unknown engine: $eng (llama|halogen|gufo|piper|whisper)" ;;
+    *) die "unknown engine: $eng (llama|gufo|piper|whisper|comfyui)" ;;
   esac
 }
 
@@ -256,12 +244,8 @@ engine_compose_down() {
   case "$eng" in
     llama|llama.cpp|llamacpp)
       log "llama down"
-      bench_docker_compose "$VK_COMPOSE" --profile rag --profile lab --profile bench down 2>/dev/null \
+      bench_docker_compose "$VK_COMPOSE" --profile rag down 2>/dev/null \
         || bench_docker_compose "$VK_COMPOSE" down 2>/dev/null || true
-      ;;
-    halogen|halogen-flash)
-      log "halogen down"
-      (cd "$ENGINE_HALOGEN_DIR" && docker compose -f compose.yaml down 2>/dev/null) || true
       ;;
     gufo)
       log "gufo down"
@@ -295,23 +279,20 @@ probe() {
 
 stack_status() {
   echo "Engine endpoints (HTTP smoke):"
-  probe "halogen"  "http://127.0.0.1:8731/v1/models" || true
   probe "embeddings" "http://127.0.0.1:11536/v1/models" || true
   probe "piper"    "http://127.0.0.1:${PIPER_PUBLISH_PORT:-9001}/" || true
   probe "whisper"  "http://127.0.0.1:${WHISPER_PUBLISH_PORT:-9000}/" || true
   probe "llama"    "http://127.0.0.1:11535/v1/models" || true
-  probe "llama-coder" "http://127.0.0.1:11538/v1/models" || true
   probe "gufo"     "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/ready" || \
     probe "gufo"   "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/v1/models" || true
   probe "comfyui"  "http://127.0.0.1:${COMFY_PUBLISH_PORT:-8189}/system_stats" || true
   probe "rerank"   "http://127.0.0.1:${GUFO_RERANK_PORT:-11540}/v1/models" || true
   echo ""
   echo "STACK_ENGINES=${STACK_ENGINES:-unset}"
-  echo "LLAMA_SERVICES=${LLAMA_SERVICES:-unset}  LLAMA_DAILY_SERVICES=${LLAMA_DAILY_SERVICES-unset}"
+  echo "LLAMA_SERVICES=${LLAMA_SERVICES:-unset}"
   echo "Weights:"
   echo "  MODELS_ROOT=${MODELS_ROOT:-?}"
   echo "  MODELS_DIR=${MODELS_DIR:-?}"
-  echo "  HALOGEN_MODELS=${HALOGEN_MODELS:-unset}"
   echo "  TTS_MODELS=${TTS_MODELS:-?}  STT_MODELS=${STT_MODELS:-?}"
   echo "  COMFY_DATA=${COMFY_DATA:-?}  COMFY_MODELS=${COMFY_MODELS:-?}"
 }
@@ -322,7 +303,7 @@ resolve_engines() {
   if [[ -n "$arg" ]]; then
     list="$(normalize_list "$arg")"
   else
-    list="$(normalize_list "${STACK_ENGINES:-gufo,llama,piper,whisper}")"
+    list="$(normalize_list "${STACK_ENGINES:-llama,piper,whisper,comfyui}")"
   fi
   [[ -n "$list" ]] || die "no engines (set STACK_ENGINES or pass llama,piper,…)"
   printf '%s' "$list"
@@ -354,43 +335,31 @@ cmd_defaults() {
   local choice root_models
   ensure_env_file
   choice="$(pick 'Default stack preset (writes .env):' \
-    'Home: Gufo Qwen4-35B @ 262k + embeddings + TTS + STT + Image-Gen' \
-    'Lab: Halogen + embeddings + TTS + STT' \
-    'Llama sticky + coder only' \
-    'Llama sticky+coder + TTS + STT' \
+    'Home: Qwen4 chat + embeddings + TTS + STT + Image-Gen (empfohlen)' \
+    'Home + gufo: wie Home, plus gufo (Vision/Extensions-Add-on)' \
+    'LLM only: Qwen4 chat' \
+    'Voice only: TTS + STT (ohne LLM)' \
     'Cancel')"
   case "$choice" in
-    Home*|*'Gufo'*)
+    *'Home + gufo'*)
       env_set STACK_ENGINES "gufo,llama,piper,whisper,comfyui"
-      env_set LLAMA_SERVICES "llama-embeddings"
-      env_set LLAMA_DAILY_SERVICES "llama-embeddings"
-      env_set SMOKE_ENGINES "gufo,comfyui,piper,whisper"
-      env_set GUFO_MODEL "/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
-      env_set GUFO_MMPROJ "/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf"
-      env_set GUFO_CONTEXT "262144"
-      env_set GUFO_SESSIONS "4"
-      env_set GUFO_SPECULATIVE "mtp"
-      env_set GUFO_EXTRA_ARGS "--context 262144 --max-tokens 32768"
+      env_set LLAMA_SERVICES "llama,llama-embeddings"
+      env_set SMOKE_ENGINES "gufo,llama,comfyui,piper,whisper"
       ;;
-    Lab*|*'Halogen'*)
-      env_set STACK_ENGINES "halogen,llama,piper,whisper"
-      env_set LLAMA_SERVICES "llama-embeddings"
-      env_set LLAMA_DAILY_SERVICES "llama-embeddings"
-      env_set SMOKE_ENGINES "halogen,piper,whisper"
+    Home*)
+      env_set STACK_ENGINES "llama,piper,whisper,comfyui"
+      env_set LLAMA_SERVICES "llama,llama-embeddings"
+      env_set SMOKE_ENGINES "llama,comfyui,piper,whisper"
       ;;
-    *'sticky + coder only'*)
+    *'LLM only'*)
       env_set STACK_ENGINES "llama"
-      env_set LLAMA_SERVICES ""
-      env_set LLAMA_DAILY_SERVICES "llama,llama-coder"
-      # clear LLAMA_SERVICES line meaning: remove key so unset
-      sed -i '/^LLAMA_SERVICES=/d' "$ROOT/.env" 2>/dev/null || true
+      env_set LLAMA_SERVICES "llama"
       env_set SMOKE_ENGINES "llama"
       ;;
-    *'TTS + STT'*)
-      env_set STACK_ENGINES "llama,piper,whisper"
+    *'Voice only'*)
+      env_set STACK_ENGINES "piper,whisper"
       sed -i '/^LLAMA_SERVICES=/d' "$ROOT/.env" 2>/dev/null || true
-      env_set LLAMA_DAILY_SERVICES "llama,llama-coder"
-      env_set SMOKE_ENGINES "llama,piper,whisper"
+      env_set SMOKE_ENGINES "piper,whisper"
       ;;
     *) echo "cancelled."; return 0 ;;
   esac
@@ -401,7 +370,6 @@ cmd_defaults() {
     env_set GUFO_MODELS "$root_models/gguf"
     env_set TTS_MODELS "$root_models/tts"
     env_set STT_MODELS "$root_models/stt"
-    env_set HALOGEN_MODELS "$root_models/hgn/qwen38flash"
   fi
   reload_env
   log "updated .env — review: $ROOT/.env"
@@ -421,12 +389,6 @@ cmd_models_interactive() {
     log "skip download"
   fi
   echo ""
-  echo "Halogen (.hgn packs) are not auto-fetched — place under HALOGEN_MODELS:"
-  echo "  ${HALOGEN_MODELS:-unset}"
-  if [[ -n "${HALOGEN_MODELS:-}" && ! -d "${HALOGEN_MODELS}" ]]; then
-    warn_hgn=1
-    echo "  WARNING: directory missing"
-  fi
   if yn "Download a catalog entry by name filter (TTS/STT/extra)?" n; then
     local filt
     read_tty filt "Partial name (e.g. thorsten, whisper, Qwen): "

@@ -165,7 +165,7 @@ engine_gufo_wait_ready() {
   while [[ "$i" -lt "${GUFO_WAIT_TRIES}" ]]; do
     if curl -sfS --max-time 5 "${url}/ready" >/dev/null 2>&1 \
       || curl -sfS --max-time 5 "${url}/v1/models" >/dev/null 2>&1; then
-      export QUALITY_BASE_URL="$url" SCHED_BASE_URL="$url" QUALITY_SKIP_BENCH=1
+      export GUFO_BASE_URL="$url"
       bench_lifecycle_log "gufo ready (GUFO_EXTRA_ARGS=$GUFO_EXTRA_ARGS)"
       return 0
     fi
@@ -191,14 +191,14 @@ engine_gufo_prepare() {
   engine_gufo_assert_weights "$models_dir" || return 1
 
   # Default: never borrow. An already-up Gufo often has a tiny default context
-  # and capacity/sched then fail with context_length_exceeded. Opt-in only:
-  #   BENCH_ENGINE_BORROW=1 ./bench matrix --engine gufo
+  # and benches then fail with context_length_exceeded. Opt-in only:
+  #   BENCH_ENGINE_BORROW=1 ./bench throughput --engine gufo
   if [[ "${BENCH_ENGINE_BORROW:-0}" == "1" ]] \
     && { curl -sfS --max-time 3 "${url}/v1/models" >/dev/null 2>&1 \
       || curl -sfS --max-time 3 "${url}/ready" >/dev/null 2>&1; }; then
     bench_lifecycle_log "gufo already up at $url — reusing (BENCH_ENGINE_BORROW=1)"
     export BENCH_ENGINE_BORROWED=1
-    export QUALITY_BASE_URL="$url" SCHED_BASE_URL="$url" QUALITY_SKIP_BENCH=1
+    export GUFO_BASE_URL="$url"
     return 0
   fi
 

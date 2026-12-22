@@ -8,13 +8,12 @@ _BENCH_PATHS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Engine glue (compose + presets) lives under engines/<name>/
 ENGINE_LLAMA_DIR="${ENGINE_LLAMA_DIR:-$PROJECT_ROOT/engines/llama-cpp}"
-ENGINE_HALOGEN_DIR="${ENGINE_HALOGEN_DIR:-$PROJECT_ROOT/engines/halogen-flash}"
 ENGINE_GUFO_DIR="${ENGINE_GUFO_DIR:-$PROJECT_ROOT/engines/gufo}"
 ENGINE_PIPER_DIR="${ENGINE_PIPER_DIR:-$PROJECT_ROOT/engines/piper}"
 ENGINE_WHISPER_DIR="${ENGINE_WHISPER_DIR:-$PROJECT_ROOT/engines/whisper-cpp}"
 ENGINE_COMFYUI_DIR="${ENGINE_COMFYUI_DIR:-$PROJECT_ROOT/engines/comfyui}"
 
-# Weights parent: gguf/ · hgn/ · stt/ · tts/
+# Weights parent: gguf/ · stt/ · tts/ · comfyui/
 # Default without .env: ~/data/models if it exists, else <repo>/models
 if [[ -z "${MODELS_ROOT:-}" ]]; then
   if [[ -d "${HOME}/data/models" ]]; then
@@ -26,8 +25,6 @@ fi
 MODELS_DIR="${MODELS_DIR:-$MODELS_ROOT/gguf}"
 TTS_MODELS="${TTS_MODELS:-$MODELS_ROOT/tts}"
 STT_MODELS="${STT_MODELS:-$MODELS_ROOT/stt}"
-# Halogen pack (optional until ./stack up halogen)
-HALOGEN_MODELS="${HALOGEN_MODELS:-$MODELS_ROOT/hgn/qwen38flash}"
 # Gufo mounts gguf root
 GUFO_MODELS="${GUFO_MODELS:-$MODELS_DIR}"
 
@@ -42,16 +39,17 @@ if [[ -z "${COMFY_DATA:-}" ]]; then
 fi
 COMFY_MODELS="${COMFY_MODELS:-$COMFY_DATA/models}"
 
-# Home-stack defaults without .env (Gufo Qwen4-35B-A3B + embeddings + voice + image — no sticky)
-: "${STACK_ENGINES:=gufo,llama,piper,whisper}"
-: "${LLAMA_SERVICES:=llama-embeddings}"
-: "${SMOKE_ENGINES:=gufo,comfyui,piper,whisper}"
+# Home-stack defaults without .env (Qwen4 chat via llama.cpp + voice + image).
+# gufo is an optional add-on (vision/extensions) — see ./stack defaults.
+: "${STACK_ENGINES:=llama,piper,whisper,comfyui}"
+: "${LLAMA_SERVICES:=llama,llama-embeddings}"
+: "${SMOKE_ENGINES:=llama,comfyui,piper,whisper}"
 : "${GUFO_MODEL:=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
 : "${GUFO_MMPROJ:=/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf}"
 : "${GUFO_CONTEXT:=262144}"
-# Gufo preallocates KV *per session* (not a shared pool like Halogen).
-# sessions×context must fit — 4×262k needs gufo ≥ 1f7792b (qwen4exp shared
-# engine, live on Jarvis); older builds → GUFO_SESSIONS=1.
+# Gufo preallocates KV *per session*.
+# sessions×context must fit in RAM/GTT — 4×262k needs gufo ≥ 1f7792b (qwen4exp
+# shared engine, live on Jarvis); older builds → GUFO_SESSIONS=1.
 : "${GUFO_SESSIONS:=4}"
 # Qwen4 carries its own MTP head — --speculative mtp needs no draft file.
 # Flash-Next/DFlash2 users: override (GUFO_SPECULATIVE=dflash2 + GUFO_DFLASH_MODEL).
@@ -59,20 +57,14 @@ COMFY_MODELS="${COMFY_MODELS:-$COMFY_DATA/models}"
 : "${GUFO_EXTRA_ARGS:=--context ${GUFO_CONTEXT} --max-tokens 32768}"
 export GUFO_MODEL GUFO_MMPROJ GUFO_CONTEXT GUFO_SESSIONS GUFO_SPECULATIVE GUFO_EXTRA_ARGS
 export COMFY_DATA COMFY_MODELS ENGINE_COMFYUI_DIR
-# LLAMA_DAILY_SERVICES: optional override only — restore prefers live snapshot from stop_daily
 
 # Live llama.ini presets next to compose (templates: engines/llama-cpp/presets/ini/)
 LLAMA_INI_DIR="${LLAMA_INI_DIR:-$ENGINE_LLAMA_DIR}"
 
-# Compose defaults (bench routers = profile "bench" in the same file)
+# Compose defaults
 VK_COMPOSE="${VK_COMPOSE:-$ENGINE_LLAMA_DIR/compose.yaml}"
 ROCM_COMPOSE="${ROCM_COMPOSE:-$ENGINE_LLAMA_DIR/compose.rocm.yaml}"
-BENCH_COMPOSE="${BENCH_COMPOSE:-$VK_COMPOSE}"
-HALOGEN_COMPOSE="${HALOGEN_COMPOSE:-$ENGINE_HALOGEN_DIR/compose.yaml}"
 GUFO_COMPOSE="${GUFO_COMPOSE:-$ENGINE_GUFO_DIR/compose.yaml}"
-
-: "${CAPACITY_INI_A:=$LLAMA_INI_DIR/models-bench.ini}"
-: "${CAPACITY_INI_B:=$LLAMA_INI_DIR/models-bench-b.ini}"
 
 # Run docker compose for a file under engines/*, loading repo-root .env and MODELS_*.
 # First arg = primary compose file. Further -f siblings rewritten to basenames.
@@ -108,11 +100,10 @@ bench_docker_compose() {
     docker compose "${envf[@]}" -f "$base" "${args[@]}")
 }
 
-export PROJECT_ROOT ENGINE_LLAMA_DIR ENGINE_HALOGEN_DIR ENGINE_GUFO_DIR
+export PROJECT_ROOT ENGINE_LLAMA_DIR ENGINE_GUFO_DIR
 export ENGINE_PIPER_DIR ENGINE_WHISPER_DIR
 export MODELS_ROOT MODELS_DIR TTS_MODELS STT_MODELS LLAMA_INI_DIR
-export HALOGEN_MODELS GUFO_MODELS
+export GUFO_MODELS
 export STACK_ENGINES LLAMA_SERVICES SMOKE_ENGINES
-export VK_COMPOSE ROCM_COMPOSE BENCH_COMPOSE
-export HALOGEN_COMPOSE GUFO_COMPOSE
-export CAPACITY_INI_A CAPACITY_INI_B
+export VK_COMPOSE ROCM_COMPOSE
+export GUFO_COMPOSE

@@ -2,7 +2,7 @@
 # Throughput suite entry — PP/TG via llama-bench (native) or HTTP backend.
 #
 #   ./bench throughput …
-#   ./bench throughput --engine halogen-flash
+#   ./bench throughput --engine gufo
 #   tools/bench/throughput/run.sh …
 set -euo pipefail
 

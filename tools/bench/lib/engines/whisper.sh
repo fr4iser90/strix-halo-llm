@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Engine adapter: whisper (STT / whisper.cpp server)
-# Same lifecycle contract as halogen/gufo/piper.
+# Same lifecycle contract as gufo/piper.
 # shellcheck shell=bash
 
 _WHISPER_ENG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

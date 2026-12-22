@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # Fetch / update the llama.cpp source tree used by ./build-nix-image.sh
 #
-# Default pin is a temporary fork for models/MTP features not yet in upstream.
-# When ggml-org/llama.cpp catches up, switch:
-#   LLAMA_REPO=https://github.com/ggml-org/llama.cpp.git LLAMA_REF=master ./scripts/fetch-llama.sh
+# Default pin ist UPSTREAM master — Qwen4/qwen4exp (Arch + Hybrid-KV +
+# Vulkan-Sparse-Attn + MTP-Support) ist mainline (src/models/qwen4exp.cpp,
+# conversion/qwen4exp.py, models/templates/Qwen4-35B-A3B.jinja). Der frühere
+# Fork-Pin (danielhanchen qwen4exp/mtp, Stand 2026-09) ist damit überflüssig.
+# Für Reproduzierbarkeit kann LLAMA_REF auf einen Commit-Sha gepinnt werden.
 #
 # Env:
-#   LLAMA_REPO   git URL (default: danielhanchen fork)
-#   LLAMA_REF    branch | tag | commit (default: qwen4exp/mtp)
+#   LLAMA_REPO   git URL (default: https://github.com/ggml-org/llama.cpp.git)
+#   LLAMA_REF    branch | tag | commit (default: master)
 #   LLAMA_DIR    checkout path (default: .build/llama.cpp)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LLAMA_REPO="${LLAMA_REPO:-https://github.com/danielhanchen/llama.cpp.git}"
-LLAMA_REF="${LLAMA_REF:-qwen4exp/mtp}"
+LLAMA_REPO="${LLAMA_REPO:-https://github.com/ggml-org/llama.cpp.git}"
+LLAMA_REF="${LLAMA_REF:-master}"
 LLAMA_DIR="${LLAMA_DIR:-$ROOT/.build/llama.cpp}"
 PIN_FILE="$ROOT/.build/llama.pin"
 
@@ -73,10 +75,10 @@ Update on the build host:
 ./build-nix-image.sh
 \`\`\`
 
-When upstream has the needed model/MTP support:
+Reproduzierbar pinnen (Commit-Sha statt branch):
 
 \`\`\`bash
-LLAMA_REPO=https://github.com/ggml-org/llama.cpp.git LLAMA_REF=master ./scripts/fetch-llama.sh
+LLAMA_REF=<commit-sha> ./scripts/fetch-llama.sh
 \`\`\`
 EOF
 

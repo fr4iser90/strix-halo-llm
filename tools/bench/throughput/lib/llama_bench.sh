@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # llama-bench: PP/TG on Vulkan, ROCm, and/or CPU (sourced from run.sh).
-# Stops stickys first — llama-bench and serve share the GPU (lab untouched).
+# Stops daily routers first — llama-bench and serve share the GPU.
 set -euo pipefail
 export LC_ALL=C LANG=C
 
@@ -30,10 +30,8 @@ usage() {
 Usage: ./bench throughput [options] [filter]
        (also: tools/bench/throughput/run.sh)
 
-Suites (default: --bench → models-bench.ini):
-  --bench       models-bench.ini (synced from sticky + models-lab.ini catalog; default)
-  --daily       models.ini (sticky chat)
-  --lab         models-lab.ini
+Suites:
+  --daily       models.ini (Qwen4 chat; default)
   --all         every chat/*.gguf except mmproj / mtp draft files
 
 Backends (default: Vulkan + ROCm):
@@ -53,14 +51,14 @@ Other:
   --compare     historical merge across all CSVs in output/bench/throughput/
   --compare-run rebuild table from newest stamped run only
   --no-compare  skip compare after a run
-  --no-restore  do not restart sticky/embeddings after bench
+  --no-restore  do not restart daily services after bench
 
 Examples:
   ./bench throughput --vulkan
-  ./bench throughput --backends vulkan,cpu --bench
+  ./bench throughput --backends vulkan,cpu
   ./bench throughput --all-backends --all
-  ./bench throughput -m Qwen3.8 -m Nemotron --rocm
-  ./bench list bench
+  ./bench throughput -m Qwen4 --rocm
+  ./bench list
   ./bench                              # interactive menu
 
 EOF
@@ -75,8 +73,6 @@ want_cpu=0
 backend_explicit=0
 ALL=0
 DAILY=0
-LAB=0
-BENCH=0
 FILTER=""
 MODEL_PATTERNS=()
 LIST_ONLY=0
@@ -84,7 +80,6 @@ COMPARE_ONLY=0
 COMPARE_RUN=0
 NO_COMPARE=0
 NO_RESTORE=0
-THROUGHPUT_SYNC_SOURCES="${THROUGHPUT_SYNC_SOURCES:-coder,chat,lab}"
 
 enable_backend() {
   case "$1" in
@@ -107,8 +102,6 @@ while [[ $# -gt 0 ]]; do
     --no-restore) NO_RESTORE=1 ;;
     --all) ALL=1 ;;
     --daily) DAILY=1 ;;
-    --bench) BENCH=1 ;;
-    --lab|--heavy) LAB=1 ;;
     --vulkan) enable_backend vulkan; backend_explicit=1 ;;
     --rocm) enable_backend rocm; backend_explicit=1 ;;
     --cpu) enable_backend cpu; backend_explicit=1 ;;
@@ -154,24 +147,12 @@ if [[ "$backend_explicit" -eq 0 ]]; then
   want_rocm=1
 fi
 
-if [[ "$ALL" -eq 0 && "$DAILY" -eq 0 && "$LAB" -eq 0 && "$BENCH" -eq 0 ]]; then
-  BENCH=1
+if [[ "$ALL" -eq 0 && "$DAILY" -eq 0 ]]; then
+  DAILY=1
 fi
 
-SUITE="bench"
-if [[ "$ALL" -eq 1 ]]; then
-  SUITE="all"
-elif [[ "$DAILY" -eq 1 && "$LAB" -eq 1 ]]; then
-  SUITE="mix"
-elif [[ "$BENCH" -eq 1 && ( "$DAILY" -eq 1 || "$LAB" -eq 1 ) ]]; then
-  SUITE="mix"
-elif [[ "$LAB" -eq 1 ]]; then
-  SUITE="lab"
-elif [[ "$DAILY" -eq 1 ]]; then
-  SUITE="daily"
-elif [[ "$BENCH" -eq 1 ]]; then
-  SUITE="bench"
-fi
+SUITE="daily"
+[[ "$ALL" -eq 1 ]] && SUITE="all"
 
 backends_label() {
   local parts=()
@@ -186,28 +167,6 @@ is_skip() {
   [[ "$base" == *mmproj* ]] && return 0
   [[ "$base" == mtp-* ]] && return 0
   return 1
-}
-
-lab_ini() {
-  if [[ -f "$LLAMA_INI_DIR/models-lab.ini" ]]; then
-    printf '%s\n' "$LLAMA_INI_DIR/models-lab.ini"
-  elif [[ -f "$LLAMA_INI_DIR/models-heavy.ini" ]]; then
-    printf '%s\n' "$LLAMA_INI_DIR/models-heavy.ini"
-  else
-    die "missing models-lab.ini under $LLAMA_INI_DIR"
-  fi
-}
-
-bench_ini() {
-  local ini="${THROUGHPUT_BENCH_INI:-$CAPACITY_INI_A}"
-  [[ -f "$ini" ]] || die "missing $ini — run: ./bench capacity sync --from coder,chat,lab"
-  printf '%s\n' "$ini"
-}
-
-ensure_bench_ini() {
-  [[ "$BENCH" -eq 1 ]] || return 0
-  export THROUGHPUT_DO_SYNC=1
-  throughput_sync_bench_ini
 }
 
 collect_ini() {
@@ -269,9 +228,7 @@ mapfile -t CANDIDATES < <(
   if [[ "$ALL" -eq 1 ]]; then
     collect_all
   else
-    [[ "$BENCH" -eq 1 ]] && { ensure_bench_ini; collect_ini "$(bench_ini)"; }
-    [[ "$DAILY" -eq 1 ]] && collect_ini "$LLAMA_INI_DIR/models.ini"
-    [[ "$LAB" -eq 1 ]] && collect_ini "$(lab_ini)"
+    collect_ini "${THROUGHPUT_DAILY_INI:-$LLAMA_INI_DIR/models.ini}"
   fi
 )
 
@@ -542,7 +499,7 @@ load_compare_run() {
   done
   [[ -n "$f" && -f "$f" ]] || die "no bench CSV with GPU/CPU rows in $OUT_DIR"
   base="$(basename "$f" .csv)"
-  if [[ "$base" =~ ^llama-bench-(.+)-(daily|mix|lab|all|bench)-(vulkan|rocm|cpu)$ ]]; then
+  if [[ "$base" =~ ^llama-bench-(.+)-(daily|all)-(vulkan|rocm|cpu)$ ]]; then
     STAMP="${BASH_REMATCH[1]}"
     SUITE="${BASH_REMATCH[2]}"
   else

@@ -19,7 +19,7 @@ PROJECT_ROOT="$(cd "$SUITE_DIR/../../.." && pwd)"
 # shellcheck source=../../lib/http_openai.sh
 source "$PROJECT_ROOT/tools/bench/lib/http_openai.sh"
 
-export BENCH_ENGINE="${BENCH_ENGINE:-halogen-flash}"
+export BENCH_ENGINE="${BENCH_ENGINE:-gufo}"
 BENCH_ENGINE="$(bench_engine_normalize "$BENCH_ENGINE")"
 export BENCH_ENGINE
 ENGINE="$BENCH_ENGINE"
@@ -41,9 +41,9 @@ bench_http_fingerprint
 
 MODELS=()
 if ! bench_http_load_models MODELS; then
-  bench_http_die "no models (set --model / MATRIX_MODELS or check /v1/models)"
+  bench_http_die "no models (set BENCH_MODELS or check /v1/models)"
 fi
-[[ ${#MODELS[@]} -gt 0 ]] || bench_http_die "no models (set --model / MATRIX_MODELS or check /v1/models)"
+[[ ${#MODELS[@]} -gt 0 ]] || bench_http_die "no models (set BENCH_MODELS or check /v1/models)"
 bench_http_log "throughput models (${#MODELS[@]}): ${MODELS[*]}"
 
 PREFILL_SIZES=()

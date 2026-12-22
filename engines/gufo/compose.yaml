@@ -70,10 +70,10 @@ services:
       #   GUFO_DFLASH_MODEL=/models/chat/large/Qwen3.8-27B-DFlash2-Q4_K_M.gguf
       GUFO_SPECULATIVE: ${GUFO_SPECULATIVE:-}
       GUFO_DFLASH_MODEL: ${GUFO_DFLASH_MODEL:-}
-      # Sessions: Gufo allocates KV per session (≠ Halogen shared pool).
-      # 4×262144 fits Qwen4 on builds ≥ 1f7792b; older builds/Flash-Next → 1.
+      # Sessions: Gufo allocates KV per session.
+      # 4×262144 fits Qwen4 on builds ≥ 1f7792b; older builds → 1.
       GUFO_SESSIONS: ${GUFO_SESSIONS:-4}
-      # Context window (tokens). Capacity ladder needs this ≥ max CAPACITY_C_LIST.
+      # Context window (tokens). Benches (throughput/mix) need this ≥ their fill sizes.
       GUFO_EXTRA_ARGS: ${GUFO_EXTRA_ARGS:---context 262144 --max-tokens 32768}
     volumes:
       # Adapter / ./stack set GUFO_MODELS. Default so `compose down` works without env.

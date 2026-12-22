@@ -31,11 +31,7 @@ PY
 # List conflicting GPU LLM endpoints that are up (one per line: name url)
 bench_gpu_llm_live() {
   local pairs=(
-    "llama-sticky|http://127.0.0.1:11535/v1/models"
-    "llama-coder|http://127.0.0.1:11538/v1/models"
-    "llama-bench-a|http://127.0.0.1:11601/v1/models"
-    "llama-bench-b|http://127.0.0.1:11602/v1/models"
-    "halogen|http://127.0.0.1:8731/v1/models"
+    "llama|http://127.0.0.1:11535/v1/models"
     "gufo|http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/ready"
     "gufo|http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/v1/models"
   )
@@ -61,7 +57,6 @@ bench_engine_max_instances() {
   fi
   case "$eng" in
     llama.cpp) printf '%s\n' "${LLAMA_MAX_INSTANCES:-4}" ;;
-    halogen-flash) printf '%s\n' "${HALOGEN_MAX_INSTANCES:-1}" ;;
     gufo) printf '%s\n' "${GUFO_MAX_INSTANCES:-1}" ;;
     piper|whisper) printf '%s\n' "1" ;;
     *) printf '%s\n' "1" ;;
@@ -75,7 +70,7 @@ bench_engine_is_gpu_llm() {
     eng="$(bench_engine_normalize "$eng")"
   fi
   case "$eng" in
-    llama.cpp|halogen-flash|gufo) return 0 ;;
+    llama.cpp|gufo) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -84,9 +79,8 @@ bench_engine_is_gpu_llm() {
 _bench_overload_is_self() {
   local eng="$1" other="$2"
   case "$eng:$other" in
-    halogen-flash:halogen) return 0 ;;
     gufo:gufo) return 0 ;;
-    llama.cpp:llama-*) return 0 ;;
+    llama.cpp:llama*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -94,14 +88,13 @@ _bench_overload_is_self() {
 # Probe name (bench_gpu_llm_live) → canonical engine id for container stop/start.
 _bench_peer_engine_id() {
   case "$1" in
-    halogen) printf '%s\n' "halogen-flash" ;;
     gufo) printf '%s\n' "gufo" ;;
     *) return 1 ;;
   esac
 }
 
-# Snapshot + stop foreign halogen/gufo peers so solo prepare can proceed.
-# llama-* stickys stay owned by stop_daily / restore_daily.
+# Snapshot + stop foreign gufo peers so solo prepare can proceed.
+# llama-* services stay owned by stop_daily / restore_daily.
 # Sets BENCH_PEER_SNAPSHOT (comma) + BENCH_PEER_SNAPSHOT_TAKEN=1 for restore.
 bench_engine_evict_peers() {
   local eng="${1:?}"
@@ -119,7 +112,7 @@ bench_engine_evict_peers() {
     other="${line%% *}"
     _bench_overload_is_self "$eng" "$other" && continue
     case "$other" in
-      halogen|gufo)
+      gufo)
         # de-dupe
         local s
         for s in "${snap[@]:-}"; do

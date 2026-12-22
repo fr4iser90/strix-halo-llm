@@ -2,12 +2,10 @@
 # Single root entry for all benchmarks.
 #   ./bench                  interactive
 #   ./bench throughput …     llama-bench PP/TG (output/bench/throughput)
-#   ./bench sched …          rolling prefill / slots (output/bench/scheduling)
-#   ./bench quality …        task correctness (HumanEval, …)
-#   ./bench capacity …       KV×ctx + dual-256k (bench profile, stickys untouched)
-#   ./bench matrix …         multi-suite matrix (default|full profiles)
-#   ./bench image …          Bildgenerierung s/Bild (comfyui | gufo-image)
-#   ./bench mix …            simultaneous multi-engine load (BYO live stack)
+#   ./bench audio …          Piper latency / Whisper RTF (output/bench/audio)
+#   ./bench image …          Bildgenerierung s/Bild (output/bench/image)
+#   ./bench mix …            simultaneous multi-engine load (output/bench/mix)
+#   ./bench smoke            HTTP health aller Engines
 #   ./bench publish          copy curated HTML → docs/ (GitHub Pages)
 set -euo pipefail
 
@@ -22,12 +20,7 @@ if [[ -f "$ROOT/.env" ]]; then
 fi
 
 THROUGHPUT="$ROOT/tools/bench/throughput/run.sh"
-SCHED="$ROOT/tools/bench/scheduling/run.sh"
-QUALITY="$ROOT/tools/bench/quality/run.sh"
-CAPACITY="$ROOT/tools/bench/capacity/run.sh"
-MATRIX="$ROOT/tools/bench/matrix/run.sh"
 SYNC_MODELS="$ROOT/tools/bench/sync-models-from-disk.sh"
-APPLY_INI="$ROOT/tools/bench/apply-ini.sh"
 BUILD_INDEX="$ROOT/tools/bench/build-index.sh"
 PUBLISH_DOCS="$ROOT/tools/bench/publish-docs.sh"
 SMOKE="$ROOT/tools/bench/smoke.sh"
@@ -35,14 +28,9 @@ AUDIO="$ROOT/tools/bench/audio/run.sh"
 IMAGE="$ROOT/tools/bench/image/run.sh"
 MIX="$ROOT/tools/bench/mix/run.sh"
 
-[[ -x "$THROUGHPUT" ]] || chmod +x "$THROUGHPUT" 2>/dev/null || true
-[[ -x "$SCHED" ]] || chmod +x "$SCHED" 2>/dev/null || true
-[[ -x "$IMAGE" ]] || chmod +x "$IMAGE" 2>/dev/null || true
-[[ -x "$MIX" ]] || chmod +x "$MIX" 2>/dev/null || true
-chmod +x "$ROOT"/tools/bench/scheduling/scenarios/*.sh "$ROOT"/tools/bench/scheduling/lib/*.sh 2>/dev/null || true
-chmod +x "$CAPACITY" "$ROOT"/tools/bench/capacity/scenarios/*.sh 2>/dev/null || true
-chmod +x "$ROOT"/tools/bench/capacity/lib/*.sh 2>/dev/null || true
-chmod +x "$MATRIX" 2>/dev/null || true
+for f in "$THROUGHPUT" "$IMAGE" "$MIX" "$AUDIO"; do
+  [[ -x "$f" ]] || chmod +x "$f" 2>/dev/null || true
+done
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
@@ -57,17 +45,13 @@ Commands:
   audio                    Piper latency / Whisper RTF (--engine piper|whisper)
   image | img              image gen s/Bild (--engine comfyui|gufo-image, --cold)
   mix | mixed              simultaneous LLM+image+STT+TTS load (BYO live stack)
-  throughput | thr | t     PP/TG (llama native or --engine halogen-flash|gufo)
-  sched | scheduling | s   load latency (llama; dual_llm = two llama routers, optional)
-  quality | q              HumanEval (--engine for HTTP LLMs)
-  capacity | cap           memory fit (llama · http for halogen/gufo)
-  matrix | m               multi-suite (--engine llama.cpp|halogen-flash|gufo|piper|whisper)
-  sync-models              scan MODELS_DIR → lab/emb/extractor INIs
-  list | compare | compare-sched | apply-ini | index | publish | probe-host
+  throughput | thr | t     PP/TG (llama native or --engine gufo)
+  sync-models              scan MODELS_DIR → embeddings/extractor INIs
+  list | compare | index | publish | probe-host
   help                     this help
 
 Stack (any engines):
-  ./stack up [llama,halogen,gufo,piper,whisper,comfyui]
+  ./stack up [llama,gufo,piper,whisper,comfyui]
   ./stack status
 
 Quick recipes:
@@ -75,8 +59,7 @@ Quick recipes:
   ./bench audio --engine piper,whisper
   ./bench image                          # comfyui s/Bild
   ./bench mix --quick                    # simultaneous smoke
-  ./bench matrix --engine halogen-flash
-  ./bench throughput --vulkan -m Qwen3.6
+  ./bench throughput --vulkan -m Qwen4
 
 See: tools/bench/README.md · engines/README.md
 EOF
@@ -86,54 +69,31 @@ print_recipes() {
   cat <<'EOF'
 Bench recipes — pick a goal (you do NOT need every suite)
 
-  A. Fastest model (PP/TG tok/s)     ~5–30 min
-     ./bench throughput --vulkan -m PATTERN [-m PATTERN …]
-     (default suite: models-bench.ini; stickys stopped)
+  A. Model speed (PP/TG tok/s)          ~5–30 min
+     ./bench throughput --vulkan [-m PATTERN]
+     (suite: models.ini Qwen4; daily routers stopped, then restored)
 
-  B. Sticky feel (np / ub under load)  ~1–4 h per model
-     SCHED_MODEL=SECTION_NAME ./bench sched --auto
-     (bench-a :11601 — stickys stopped then restored)
+  B. Stack health (not a load bench)
+     ./stack up llama,piper,whisper,comfyui && ./bench smoke
 
-  B2. Two llama LLMs at once (dual_llm / coexist_capacity)
-     ONLY sticky chat + lab/coder under KV/GTT load — NOT piper/whisper/halogen.
-     COEXIST_CHAT_MODEL=… COEXIST_CODER_MODEL=… ./bench sched --scenario dual_llm
+  C. Voice latency                        ~5 min
+     ./bench audio --engine piper         # TTS RTF
+     ./bench audio --engine whisper       # STT RTF
 
-  Multi-engine stack health (not a load bench):
-     ./stack up llama,piper,whisper && ./bench smoke
-
-  C. Max context solo (does it fit?)   ~1–8 h
-     ./bench capacity kv-ctx --from coder,chat,lab --model NAME[,NAME…]
-     (bench-a :11601 — sticky INIs untouched)
-
-  D. Two stickys fit? (dual)           ~2–12 h — OPTIONAL
-     Only if you want chat+coder concurrent / have ≥~64 GiB RAM:
-     ./bench capacity dual --from coder,chat,lab --model NAME[,NAME…]
-
-  E. Code quality (HumanEval)          ~0.5–3 h per model
-     ./bench quality humaneval --model SECTION --limit 20
-
-  F. Full matrix                       multi-day
-     Solo capacity + sched + throughput + HumanEval (no dual).
-     ./bench matrix --profile full [--model …] [--no-vl]
-     Dual separately if needed: ./bench capacity dual …  (or --profile default)
-     tmux new -s bench './bench matrix --profile full --model …'
-
-  G. Image generation (s/Bild)         ~10–30 min
+  D. Image generation (s/Bild)           ~10–30 min
      ./bench image --engine comfyui [--cold] [--sizes 1024x1024,1328x1328]
-     ./bench image --engine gufo-image   # GUFO_IMAGE_BASE_URL (gufo serve image)
+     ./bench image --engine gufo-image    # GUFO_IMAGE_BASE_URL (gufo serve image)
 
-  H. Simultaneous multi-engine load    ~15–90 min (BYO live stack — läuft weiter)
-     ./bench mix --quick                 # smoke scale
+  E. Simultaneous multi-engine load      ~15–90 min (BYO live stack — läuft weiter)
+     ./bench mix --quick                  # smoke scale
      ./bench mix                         # llm → audio → llm-image → full rampen
      Messet Degradation pro Service + RAM/GTT/Power/Temp-Timeline → summary.md
 
-Routers / engines:
-  llama sticky/coder  :11535 / :11538
-  llama lab           :11537   (dual_llm scenario)
-  llama bench-a/b     :11601 / :11602
-  halogen / gufo      :8731 / :8080
+Engines / ports:
+  llama (Qwen4 chat)  :11535   embeddings :11536   extractor :11539
+  gufo (optional)     :8080    (rerank :11540, sidecar :9105)
   whisper / piper     :9000 / :9001
-  comfyui             :8189    (gufo rerank :11540, sidecar :9105)
+  comfyui             :8189
 
 Interactive:  ./bench
 EOF
@@ -167,20 +127,9 @@ pick() {
 
 map_shorthand() {
   local args=()
-  local suite_set=0 backend_set=0
+  local backend_set=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      bench) args+=(--bench); suite_set=1 ;;
-      daily) args+=(--daily); suite_set=1 ;;
-      lab|heavy) args+=(--lab); suite_set=1 ;;
-      all)
-        if [[ "$suite_set" -eq 0 && "$backend_set" -eq 0 ]]; then
-          args+=(--all); suite_set=1
-        else
-          args+=(--all-backends); backend_set=1
-        fi
-        ;;
-      mix) args+=(--bench --daily); suite_set=1 ;;
       vulkan|rocm|cpu) args+=("--$1"); backend_set=1 ;;
       both|gpu) args+=(--both); backend_set=1 ;;
       all-backends|every) args+=(--all-backends); backend_set=1 ;;
@@ -195,14 +144,12 @@ map_shorthand() {
 
 interactive_throughput() {
   local suite backends args pat choice
-  suite="$(pick 'Suite:' 'bench (models-bench.ini, default)' 'daily (models.ini sticky)' 'lab (models-lab.ini)' 'all GGUFs')"
+  suite="$(pick 'Suite:' 'daily (models.ini Qwen4, default)' 'all GGUFs in MODELS_DIR/chat')"
   backends="$(pick 'Backends:' 'vulkan' 'rocm' 'cpu' 'vulkan + rocm (both)' 'all three')"
   args=()
   case "$suite" in
-    *lab*) args+=(--lab) ;;
     *all*) args+=(--all) ;;
-    *daily*) args+=(--daily) ;;
-    *) args+=(--bench) ;;
+    *) args+=(--daily) ;;
   esac
   case "$backends" in
     vulkan) args+=(--vulkan) ;;
@@ -229,81 +176,30 @@ interactive_throughput() {
   exec "$THROUGHPUT" "${args[@]}"
 }
 
-interactive_sched() {
-  local choice model
-  echo "=== scheduling (bench-a :11601) ===" >&2
-  echo "Stops stickys/lab, uses models-bench.ini, restores after." >&2
-  read_tty model "Model [${SCHED_MODEL:-Qwen3.6-35B-A3B-MTP-UD-Q5_K_XL}]: "
-  export SCHED_MODEL="${model:-${SCHED_MODEL:-Qwen3.6-35B-A3B-MTP-UD-Q5_K_XL}}"
-  read_tty choice "np (slots, need ≥2 for interleave) [${SCHED_NP:-2}]: "
-  export SCHED_NP="${choice:-${SCHED_NP:-2}}"
-  read_tty choice "ub [${SCHED_UB:-32}]: "
-  export SCHED_UB="${choice:-${SCHED_UB:-32}}"
-  choice="$(pick 'Run:' 'auto (01+02+03) ~1–2h' 'baseline_solo' 'interleave_np2' 'list scenarios')"
-  case "$choice" in
-    auto*) exec "$SCHED" --auto ;;
-    baseline*) exec "$SCHED" --scenario baseline_solo ;;
-    interleave*) exec "$SCHED" --scenario interleave_np2 ;;
-    list*) exec "$SCHED" --list ;;
-  esac
-}
-
-interactive_capacity() {
-  local kind="${1:-solo}" models from
-  echo "=== capacity (bench-a/b :11601/:11602) ===" >&2
-  echo "Sticky INIs are not patched. Stickys are stopped for a clean curve." >&2
-  if [[ "$kind" == "help" ]]; then
-    [[ -x "$CAPACITY" ]] || chmod +x "$CAPACITY" 2>/dev/null || true
-    exec "$CAPACITY" help
-  fi
-  read_tty from "Sync from [coder,chat,lab]: "
-  from="${from:-coder,chat,lab}"
-  read_tty models "Models (comma / empty=all; e.g. Tiel-Coder-35B,Qwen3.6-35B): "
-  local args=(--from "$from")
-  [[ -n "$models" ]] && args+=(--model "$models")
-  [[ -x "$CAPACITY" ]] || chmod +x "$CAPACITY" 2>/dev/null || true
-  if [[ "$kind" == "dual" ]]; then
-    echo "Running: ./bench capacity dual ${args[*]}" >&2
-    exec "$CAPACITY" dual "${args[@]}"
-  fi
-  echo "Running: ./bench capacity kv-ctx ${args[*]}" >&2
-  exec "$CAPACITY" kv-ctx "${args[@]}"
-}
-
 interactive() {
   local kind
   { echo "=== bench (interactive) ==="
-    echo "Pick a goal — you usually do NOT need dual or full matrix."
-    echo "Enter = default. Ctrl+C = abort. Cheat sheet: ./bench recipes"
+    echo "Pick a goal. Enter = default. Ctrl+C = abort. Cheat sheet: ./bench recipes"
   } >&2
   kind="$(pick 'What do you want?' \
-    'A) Fastest model — PP/TG tok/s (~5–30 min)' \
-    'B) Sticky feel — np/ub under load (~1–4 h / model)' \
-    'C) Max context solo — memory fit (~1–8 h)' \
-    'D) Dual 2× servers — optional, needs RAM (~2–12 h)' \
-    'E) Code quality — HumanEval' \
-    'F) Full matrix — multi-day' \
-    'G) Image generation — s/Bild comfyui|gufo-image (~10–30 min)' \
-    'H) Mix — simultaneous LLM+image+STT+TTS load (~15–90 min, BYO live stack)' \
+    'A) Model speed — PP/TG tok/s (~5–30 min)' \
+    'B) Stack health — HTTP smoke all engines' \
+    'C) Voice — Piper RTF / Whisper RTF (~5 min)' \
+    'D) Image generation — s/Bild comfyui|gufo-image (~10–30 min)' \
+    'E) Mix — simultaneous LLM+image+STT+TTS load (~15–90 min, BYO live stack)' \
     'Show recipes cheat sheet')"
   case "$kind" in
     A\)*|*'PP/TG'*) interactive_throughput ;;
-    B\)*|*'Sticky feel'*) interactive_sched ;;
-    C\)*|*'Max context'*) interactive_capacity solo ;;
-    D\)*|*'Dual'*) interactive_capacity dual ;;
-    E\)*|*'quality'*|*'HumanEval'*)
-      [[ -x "$QUALITY" ]] || chmod +x "$QUALITY" 2>/dev/null || true
-      exec "$QUALITY" list
+    B\)*|*'smoke'*|*'Stack health'*) exec "$SMOKE" ;;
+    C\)*|*'Voice'*)
+      [[ -x "$AUDIO" ]] || chmod +x "$AUDIO" 2>/dev/null || true
+      exec "$AUDIO"
       ;;
-    F\)*|*'matrix'*)
-      [[ -x "$MATRIX" ]] || chmod +x "$MATRIX" 2>/dev/null || true
-      exec "$MATRIX" list
-      ;;
-    G\)*|*'Image generation'*)
+    D\)*|*'Image'*)
       [[ -x "$IMAGE" ]] || chmod +x "$IMAGE" 2>/dev/null || true
       exec "$IMAGE"
       ;;
-    H\)*|*'Mix'*|*'simultaneous'*)
+    E\)*|*'Mix'*|*'simultaneous'*)
       [[ -x "$MIX" ]] || chmod +x "$MIX" 2>/dev/null || true
       exec "$MIX"
       ;;
@@ -325,17 +221,6 @@ case "$cmd" in
     echo "--- throughput ---"
     "$THROUGHPUT" --help
     echo ""
-    echo "--- scheduling ---"
-    "$SCHED" --help
-    echo ""
-    echo "--- quality ---"
-    [[ -x "$QUALITY" ]] || chmod +x "$QUALITY" 2>/dev/null || true
-    "$QUALITY" help
-    echo ""
-    echo "--- capacity ---"
-    [[ -x "$CAPACITY" ]] || chmod +x "$CAPACITY" 2>/dev/null || true
-    "$CAPACITY" help
-    echo ""
     echo "--- image ---"
     [[ -x "$IMAGE" ]] || chmod +x "$IMAGE" 2>/dev/null || true
     "$IMAGE" --help
@@ -343,27 +228,6 @@ case "$cmd" in
     echo "--- mix ---"
     [[ -x "$MIX" ]] || chmod +x "$MIX" 2>/dev/null || true
     "$MIX" --help
-    echo ""
-    echo "--- matrix ---"
-    [[ -x "$MATRIX" ]] || chmod +x "$MATRIX" 2>/dev/null || true
-    "$MATRIX" help
-    ;;
-  quality|q)
-    shift
-    [[ -x "$QUALITY" ]] || chmod +x "$QUALITY" 2>/dev/null || true
-    chmod +x "$ROOT"/tools/bench/quality/plugins/*/run.sh 2>/dev/null || true
-    exec "$QUALITY" "$@"
-    ;;
-  capacity|cap)
-    shift
-    [[ -x "$CAPACITY" ]] || chmod +x "$CAPACITY" 2>/dev/null || true
-    chmod +x "$ROOT"/tools/bench/capacity/scenarios/*.sh 2>/dev/null || true
-    exec "$CAPACITY" "$@"
-    ;;
-  matrix|m)
-    shift
-    [[ -x "$MATRIX" ]] || chmod +x "$MATRIX" 2>/dev/null || true
-    exec "$MATRIX" "$@"
     ;;
   sync-models|sync_models|models-sync)
     shift
@@ -410,10 +274,6 @@ case "$cmd" in
       exec "$THROUGHPUT" "${mapped[@]}"
     fi
     ;;
-  sched|scheduling|s)
-    shift
-    exec "$SCHED" "$@"
-    ;;
   list|ls)
     shift
     mapfile -t mapped < <(map_shorthand "$@")
@@ -424,14 +284,6 @@ case "$cmd" in
     ;;
   compare-run|latest)
     exec "$THROUGHPUT" --compare-run
-    ;;
-  compare-sched)
-    exec "$SCHED" --compare
-    ;;
-  apply-ini)
-    shift
-    [[ -x "$APPLY_INI" ]] || chmod +x "$APPLY_INI" 2>/dev/null || true
-    exec "$APPLY_INI" "$@"
     ;;
   index)
     [[ -x "$BUILD_INDEX" ]] || chmod +x "$BUILD_INDEX" 2>/dev/null || true

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Engine adapter: piper (TTS)
-# Same lifecycle contract as halogen/gufo: prepare / cleanup / base_url
+# Same lifecycle contract as gufo: prepare / cleanup / base_url
 # shellcheck shell=bash
 
 _PIPER_ENG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

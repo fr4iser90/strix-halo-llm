@@ -1,5 +1,4 @@
-# Daily + embeddings + extractor always. Lab:
-#   docker compose -f compose.rocm.yaml --profile lab up -d
+# Daily + embeddings + extractor always.
 # Distinct image/project so this cannot overwrite the Vulkan image.
 name: llama-cpp-rocm
 
@@ -34,24 +33,6 @@ services:
       - ./scripts/docker-entrypoint.sh:/entrypoint.sh:ro
     ports:
       - "11535:8080"
-    command:
-      [
-        "--host", "0.0.0.0",
-        "--port", "8080",
-        "--models-preset", "/etc/llama-cpp/models.ini",
-        "--models-max", "1",
-      ]
-
-  llama-lab:
-    <<: *llama-gpu
-    profiles: ["lab"]
-    container_name: llama-rocm-lab
-    volumes:
-      - ${MODELS_DIR:-../../models/gguf}:/models
-      - ./models-heavy.ini:/etc/llama-cpp/models.ini:ro
-      - ./scripts/docker-entrypoint.sh:/entrypoint.sh:ro
-    ports:
-      - "11537:8080"
     command:
       [
         "--host", "0.0.0.0",

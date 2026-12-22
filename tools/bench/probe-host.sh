@@ -155,7 +155,7 @@ try:
 except OSError:
     pass
 
-backend = os.environ.get("BENCH_BACKEND") or os.environ.get("CAPACITY_BACKEND") or "vulkan"
+backend = os.environ.get("BENCH_BACKEND") or "vulkan"
 engine = (os.environ.get("BENCH_ENGINE") or "llama.cpp").strip() or "llama.cpp"
 
 def gib(mib):
