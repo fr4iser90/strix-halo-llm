@@ -461,12 +461,12 @@ out_dir = None
 
 def main():
     global out_dir, LANG
-    LANG = a.lang
     ap = argparse.ArgumentParser()
     ap.add_argument("--lang", default="en", choices=sorted(DATA))
     ap.add_argument("--out", default=None)
     ap.add_argument("--only", default=None, help="Komma-Liste: llm,image,vision,tts,stt,embed,rerank")
     a = ap.parse_args()
+    LANG = a.lang
     out_dir = a.out or os.path.join(REPO, "output", "bench", f"examples-{a.lang}")
     os.makedirs(out_dir, exist_ok=True)
     d = DATA[a.lang]
