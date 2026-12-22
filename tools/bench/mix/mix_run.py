@@ -458,7 +458,9 @@ def vision_job(url: str, model: str, timeout: float) -> dict:
             {"type": "text", "text": "What is the dominant color of this image? Answer with one word."},
             {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{png_b64}"}},
         ]}],
-        "max_tokens": 16,
+        # Thinking-Modelle (Qwen4) verbrauchen Token-Budget mit reasoning_content
+        # bevor die Antwort kommt — 16 reichten für "denkt nur" (content leer).
+        "max_tokens": 512,
         "temperature": 0,
     }
     req = urllib.request.Request(
@@ -471,9 +473,12 @@ def vision_job(url: str, model: str, timeout: float) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.load(r)
         wall = time.monotonic() - t0
-        content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        choice0 = (data.get("choices") or [{}])[0]
+        content = (choice0.get("message") or {}).get("content") or ""
+        finish = choice0.get("finish_reason")
         return {"service": "vision", "ok": bool(content.strip()), "job": 0,
-                "wall_s": round(wall, 2), "chars": len(content), "error": None}
+                "wall_s": round(wall, 2), "chars": len(content),
+                "error": None if content.strip() else f"empty content (finish_reason={finish})"}
     except (urllib.error.URLError, OSError, ValueError) as e:
         return {"service": "vision", "ok": False, "job": 0,
                 "wall_s": round(time.monotonic() - t0, 2), "error": str(e)[:300]}
