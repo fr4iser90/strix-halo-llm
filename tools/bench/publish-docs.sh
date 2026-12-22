@@ -78,8 +78,10 @@ Statische Seite aus **gemessenen** Bench-Läufen:
 
 - `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
   Vollast-Metrics, Sequenz- vs. Parallel-Vergleich, **Live-Beispiele mit echtem
-  Input/Output direkt auf der Seite (Audio abspielbar, Bilder sichtbar, EN/DE)**,
-  Beispiel-Requests zum Nachbauen, Install-Quickstart
+  Input/Output direkt auf der Seite (Audio abspielbar, Bilder sichtbar)**,
+  Ops-Sektion (Messmethodik, nativ-vs-Docker, Debian/Ubuntu-Reproduzierbarkeit),
+  Beispiel-Requests zum Nachbauen, Install-Quickstart —
+  **EN als Default-Sprache, DE über den Language-Switcher oben**
 - `bench-examples-en.html` / `bench-examples-de.html` — Live-Beispiele pro Service
   mit Input und Output (Audio abspielbar, Bilder sichtbar), je Sprache
 - `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
