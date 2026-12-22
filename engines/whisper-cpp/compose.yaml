@@ -7,15 +7,23 @@
 # Default relative path is only a fallback; ./stack always passes absolute STT_MODELS.
 services:
   whisper:
-    build: .
+    build:
+      context: .
+      args:
+        GGML_VULKAN: ${WHISPER_VULKAN:-0}
     container_name: whisper-cpp
     restart: unless-stopped
     ports:
       - "${WHISPER_PUBLISH_PORT:-9000}:8080"
     volumes:
       - ${STT_MODELS:?set STT_MODELS to host stt dir}:/models:ro
+    # GPU-Passthrough (schadet der CPU-Variante nicht). Opt-in GPU:
+    #   WHISPER_VULKAN=1 WHISPER_DEVICE=Vulkan → large-v3 auf der iGPU.
+    devices:
+      - /dev/dri
     command: >
       ./build/bin/whisper-server
       --host 0.0.0.0
       --port 8080
       --model /models/${WHISPER_MODEL:-ggml-large-v3.bin}
+      ${WHISPER_DEVICE:+--device ${WHISPER_DEVICE}}

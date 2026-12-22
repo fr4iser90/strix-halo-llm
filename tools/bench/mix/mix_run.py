@@ -272,7 +272,10 @@ def chat_stream(url: str, model: str, prompt: str, max_tokens: int,
                     completion_tokens = chunk["usage"].get("completion_tokens") or completion_tokens
                 for ch in chunk.get("choices") or []:
                     delta = ch.get("delta") or {}
-                    piece = delta.get("content")
+                    # Thinking-Modelle (Qwen4 & Co) streamen delta.reasoning_content —
+                    # für TTFT/tok_s zählt der erste Token JEDER Art, sonst misst man
+                    # nur "Zeit bis die Antwort beginnt" statt "Zeit bis kein Token mehr".
+                    piece = delta.get("content") or delta.get("reasoning_content")
                     if piece:
                         if t_first is None:
                             t_first = time.monotonic()
@@ -292,7 +295,7 @@ def chat_stream(url: str, model: str, prompt: str, max_tokens: int,
         completion_tokens = max(1, content_chars // 4)
     decode_s = (e2e - ttft) if ttft else None
     tok_s = None
-    if completion_tokens and decode_s and decode_s > 0.05:
+    if completion_tokens and decode_s and decode_s > 0.02:
         tok_s = round(max(completion_tokens - 1, 1) / decode_s, 2)
     ok = bool(err == "" and (completion_tokens or content_chars))
     return {
