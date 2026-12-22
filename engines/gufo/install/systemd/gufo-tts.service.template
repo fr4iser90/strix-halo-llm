@@ -1,0 +1,25 @@
+# Gerendert von engines/gufo/install/install.sh → /etc/systemd/system/gufo-tts.service
+# Config: /etc/strix-halo-llm/gufo.env (GUFO_TTS_PORT / GUFO_TTS_MODEL / GUFO_TTS_VOICES)
+# Gewichte: `gufo model install qwen3-tts` ODER manueller BF16-Baum unter tts/
+[Unit]
+Description=Gufo TTS server — Qwen3-TTS 1.7B (/v1/audio/speech, :8092)
+Documentation=https://github.com/gufo-org/gufo/blob/main/docs/extensions.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=video render
+EnvironmentFile=/etc/strix-halo-llm/gufo.env
+LimitMEMLOCK=infinity
+WorkingDirectory=@HOME@
+# $GUFO_TTS_VOICES: optionale --voice-Flags (unquoted = Word-Splitting gewollt)
+ExecStart=/bin/sh -c 'exec "$GUFO_BIN" serve tts --host "$GUFO_HOST" --port "$GUFO_TTS_PORT" --model "$GUFO_TTS_MODEL" $GUFO_TTS_VOICES'
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

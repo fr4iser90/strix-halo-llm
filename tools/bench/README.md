@@ -10,12 +10,16 @@
 | **D. Dual 2× servers** | ~2–12 h | optional — only if 2 stickys / ≥~64 GiB RAM |
 | **E. HumanEval** | ~0.5–3 h / model | `./bench quality humaneval --model …` |
 | **F. Full matrix** | multi-day | `./bench matrix --profile full` — solo capacity + sched + throughput + HumanEval (**no dual**) |
+| **G. Image generation** | ~10–30 min | `./bench image [--engine comfyui\|gufo-image] [--cold] [--sizes …]` |
+| **H. Mix (simultaneous)** | ~15–90 min | `./bench mix` — LLM+image+STT+TTS parallel on the **live** stack (BYO) |
 
 Most users only need **A** (and maybe **B**). Dual (**D**) is optional — not part of `full`; use `./bench capacity dual` or profile `default`.
 
 | What | Path | Role |
 |------|------|------|
 | **`./bench`** | Root | menu / recipes / all suites |
+| `./bench image` | `tools/bench/image/` | s/image cold/warm + size ladder (comfyui · gufo-image) |
+| `./bench mix` | `tools/bench/mix/` | simultaneous multi-engine load (degradation + timeline) |
 | `./bench matrix` | `tools/bench/matrix/` | Multi-suite orchestrator (`--engine`) |
 | `./bench capacity` | `tools/bench/capacity/` | KV×ctx + dual (`bench-a/b`) · `backends/http.sh` |
 | `./bench sched` | `tools/bench/scheduling/` | np/ub under load · `backends/http.sh` |
@@ -36,7 +40,28 @@ tools/bench/
 **Equal engine contract:** compose + `lib/engines/<id>.sh` + `./stack` + `./bench smoke` + `./bench matrix --engine <id>`.
 Audio engines use `./bench audio` (also via matrix). llama multi-sticky / `profile bench` are **optional extras** via the llama adapter (`LLAMA_DAILY_SERVICES`), not the default path for other engines.
 
-**`dual_llm` / `coexist_capacity`:** two **llama.cpp** routers under KV/GTT only. Stack health: `./bench smoke`.
+**`dual_llm` / `coexist_capacity`:** two **llama.cpp** routers under KV/GTT only. Stack health: `./bench smoke`. **Simultaneous cross-engine load** (LLM + image + STT + TTS): `./bench mix`.
+
+## Image & mix (Qwen4 era)
+
+```bash
+# Image generation — ComfyUI :8189 (Qwen-Image-2.1-Turbo), cold = model load included
+./bench image --engine comfyui --runs 3
+./bench image --engine comfyui --cold --sizes 1024x1024,1328x1328
+./bench image --engine gufo-image        # GUFO_IMAGE_BASE_URL=:8090 (gufo serve image)
+
+# Simultaneous multi-engine load — BYO live stack (nothing started/stopped)
+./bench mix --quick                      # smoke scale (2 jobs/service)
+./bench mix                              # llm → audio → llm-image → full ramp
+```
+
+`mix` runs fixed job lists per phase (chat streaming, image gen, whisper STT,
+piper TTS, optional rerank/embeddings/vision), samples MemAvailable/GTT/load/
+power/thermal at 1 Hz (`timeline.csv`), computes per-service **degradation %**
+against the `llm`/`audio` baselines and writes `summary.md` + verdict
+(PASS/WARN/FAIL against `MIX_MIN_MEM_GIB`, fail-rate, degradation limits).
+Required services must be up (it fails fast with hints); rerank/embed/vision
+are optional extras in `full`.
 
 ## Engines (unified `--engine` + lifecycle)
 

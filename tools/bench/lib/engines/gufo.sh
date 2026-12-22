@@ -80,9 +80,9 @@ engine_gufo_export_compose_env() {
     return 1
   }
   export GUFO_MODELS="$models_dir"
-  : "${GUFO_MODEL:=/models/chat/large/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf}"
+  : "${GUFO_MODEL:=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
   : "${GUFO_CONTEXT:=262144}"
-  : "${GUFO_SESSIONS:=1}"
+  : "${GUFO_SESSIONS:=4}"
   # Capacity ladder needs server context ≥ max c. Never leave EXTRA_ARGS empty.
   if [[ -z "${GUFO_EXTRA_ARGS:-}" ]]; then
     GUFO_EXTRA_ARGS="--context ${GUFO_CONTEXT}"
@@ -90,6 +90,7 @@ engine_gufo_export_compose_env() {
     GUFO_EXTRA_ARGS="--context ${GUFO_CONTEXT} ${GUFO_EXTRA_ARGS}"
   fi
   export GUFO_MODEL GUFO_CONTEXT GUFO_SESSIONS GUFO_EXTRA_ARGS
+  export GUFO_MMPROJ="${GUFO_MMPROJ:-}"
   export GUFO_SPECULATIVE="${GUFO_SPECULATIVE:-}"
   export GUFO_DFLASH_MODEL="${GUFO_DFLASH_MODEL:-}"
 }
@@ -105,7 +106,8 @@ engine_gufo_compose() {
   (cd "$compose_dir" && \
     GUFO_MODELS="$GUFO_MODELS" \
     GUFO_MODEL="$GUFO_MODEL" \
-    GUFO_SESSIONS="${GUFO_SESSIONS:-1}" \
+    GUFO_MMPROJ="${GUFO_MMPROJ:-}" \
+    GUFO_SESSIONS="${GUFO_SESSIONS:-4}" \
     GUFO_SPECULATIVE="${GUFO_SPECULATIVE:-}" \
     GUFO_DFLASH_MODEL="${GUFO_DFLASH_MODEL:-}" \
     GUFO_EXTRA_ARGS="$GUFO_EXTRA_ARGS" \
@@ -115,7 +117,7 @@ engine_gufo_compose() {
 # Map container /models/… → host file under GUFO_MODELS; fail early if missing.
 engine_gufo_assert_weights() {
   local models_dir="${1:?}"
-  local cpath="${GUFO_MODEL:-/models/chat/large/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf}"
+  local cpath="${GUFO_MODEL:-/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
   local rel host
   rel="${cpath#/models/}"
   rel="${rel#/}"
@@ -126,9 +128,21 @@ engine_gufo_assert_weights() {
     printf '  container: %s\n' "$cpath" >&2
     printf '  expected:  %s\n' "$host" >&2
     printf '  GUFO_MODELS=%s (must be the gguf/ root)\n' "$models_dir" >&2
-    printf 'hint: ./model-dl.sh download Qwen3.8-Flash-Next-UD-Q4_K_XL  →  gguf/chat/large/\n' >&2
+    printf 'hint: gufo model install qwen4-35b-a3b-q4  (or ./model-dl.sh download Qwen4)\n' >&2
     printf 'hint: or set GUFO_MODEL=/models/chat/large/<file>.gguf in .env\n' >&2
     return 1
+  fi
+  # mmproj (vision) — warn + drop when absent, like the dflash path below.
+  if [[ -n "${GUFO_MMPROJ:-}" ]]; then
+    rel="${GUFO_MMPROJ#/models/}"
+    rel="${rel#/}"
+    if [[ ! -f "${models_dir}/${rel}" ]]; then
+      printf 'warning: GUFO_MMPROJ missing (%s) — starting text-only\n' "${GUFO_MMPROJ}" >&2
+      unset GUFO_MMPROJ
+      export -n GUFO_MMPROJ 2>/dev/null || true
+      GUFO_MMPROJ=""
+      export GUFO_MMPROJ
+    fi
   fi
   if [[ -n "${GUFO_DFLASH_MODEL:-}" ]]; then
     rel="${GUFO_DFLASH_MODEL#/models/}"

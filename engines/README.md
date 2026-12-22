@@ -17,6 +17,10 @@ Every engine has the **same** surface:
 | `gufo` | 8080 | `./bench matrix --engine gufo` (HTTP LLM) |
 | `piper` | 9001 | `./bench audio --engine piper` · `./bench matrix --engine piper` |
 | `whisper` | 9000 | `./bench audio --engine whisper` · `./bench matrix --engine whisper` |
+| `comfyui` | 8189 | `./bench image --engine comfyui` (s/image cold/warm) |
+
+Querschnitt über alle Engines gleichzeitig: `./bench mix` (BYO live stack —
+misst Degradation pro Service + RAM/GTT/Power/Temp-Timeline).
 
 **llama-only**: multi sticky/bench containers via adapter (`LLAMA_DAILY_SERVICES`, profile `bench`). **halogen/gufo**: `max_instances=1` (OOM / unknown). Overload: `ENGINE_MIN_FREE_RAM_GIB`, `ENGINE_FORCE_OVERLOAD=1`.
 

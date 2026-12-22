@@ -1,0 +1,24 @@
+# Gerendert von engines/gufo/install/install.sh → /etc/systemd/system/gufo-asr.service
+# Config: /etc/strix-halo-llm/gufo.env (GUFO_ASR_PORT / GUFO_ASR_MODEL)
+# Gewichte: `gufo model install qwen3-asr` (Extension-ID als --model ok)
+[Unit]
+Description=Gufo ASR server — Qwen3-ASR 1.7B (/v1/audio/transcriptions, :8091)
+Documentation=https://github.com/gufo-org/gufo/blob/main/docs/extensions.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=video render
+EnvironmentFile=/etc/strix-halo-llm/gufo.env
+LimitMEMLOCK=infinity
+WorkingDirectory=@HOME@
+ExecStart=/bin/sh -c 'exec "$GUFO_BIN" serve asr --host "$GUFO_HOST" --port "$GUFO_ASR_PORT" --model "$GUFO_ASR_MODEL"'
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

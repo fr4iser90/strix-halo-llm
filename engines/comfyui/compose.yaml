@@ -1,0 +1,46 @@
+# docker-compose.yml: ComfyUI mit Qwen-Image-2.1(-Turbo) auf Strix Halo (gfx1151).
+#
+# Basis-Image: ignatberesnev/comfyui-gfx1151:v0.2 (torch 2.9.1+ROCm 7.2, gfx1151).
+# Qwen-Image-2.1-Nodes brauchen ComfyUI >= 0.37; der Dockerfile pinnt v0.49.0
+# (das Image kopiert beim Container-Start nach /opt/ComfyUI).
+#
+# Gewichte: download-models.sh füllt ${COMFY_DATA}/models/{diffusion_models,
+# text_encoders,vae} — auf Jarvis geteilter Store ~/Documents/Comfyui/data
+# (via .env: COMFY_DATA=...). Andere Hosts: ./stack exportiert COMFY_DATA
+# automatisch auf $MODELS_ROOT/comfyui.
+#
+# Usage:
+#   ./stack up comfyui                       #commended
+#   COMFY_DATA=~/data/comfyui docker compose up -d --build
+#   ./bench image --engine comfyui           # messen
+services:
+  comfyui-21:
+    build:
+      context: .
+      args:
+        COMFY_VERSION: ${COMFY_VERSION:-v0.49.0}
+    image: ${COMFY_IMAGE:-comfyui-gfx1151-v049}
+    container_name: ${COMFY_CONTAINER_NAME:-comfyui-21}
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - video
+    ports:
+      - "${COMFY_PUBLISH_PORT:-8189}:8188"
+    volumes:
+      # Geteilter Modell-Store (diffusion_models/ text_encoders/ vae/)
+      - ${COMFY_MODELS:-${COMFY_DATA:-$HOME/Documents/Comfyui/data}/models}:/opt/ComfyUI/models
+      - ${COMFY_OUTPUT:-${COMFY_DATA:-$HOME/Documents/Comfyui/data}/output}:/opt/ComfyUI/output
+      - ${COMFY_INPUT:-${COMFY_DATA:-$HOME/Documents/Comfyui/data}/input}:/opt/ComfyUI/input
+      # Lokaler State (Custom-Nodes / User-Configs) — bleibt container-spezifisch
+      - ${COMFY_STATE:-${COMFY_DATA:-$HOME/Documents/Comfyui/data}/state}/custom_nodes:/opt/ComfyUI/custom_nodes
+      - ${COMFY_STATE:-${COMFY_DATA:-$HOME/Documents/Comfyui/data}/state}/user:/opt/ComfyUI/user
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8188/system_stats >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+    stop_grace_period: 30s

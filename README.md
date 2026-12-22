@@ -19,10 +19,12 @@ AMD Strix Halo hub ([`HARDWARE.md`](HARDWARE.md)): Vulkan default, optional ROCm
 | llama sticky / coder | 11535 / 11538 | `./stack up llama` |
 | llama lab / rag | 11537 / 11536+11539 | `LLAMA_PROFILES=lab,rag ./stack up llama` |
 | llama bench-a/b | 11601 / 11602 | `compose.yaml` profile `bench` |
-| Gufo | 8080 | `./stack up gufo` (**daily default**: Flash-Next Q4 @ 262k) |
+| Gufo | 8080 | `./stack up gufo` (**daily default**: Qwen4-35B-A3B + MTP + 4×262k; native install wins if :8080 is up) |
+| Gufo rerank | 11540 | `gufo serve rerank --model qwen3-reranker-0.6b` (manually/native) |
 | Halogen Flash | 8731 | `./stack up halogen` (optional Lab) |
 | Whisper STT | 9000 | `./stack up whisper` |
 | Piper TTS | 9001 | `./stack up piper` |
+| ComfyUI (Qwen-Image-2.1-Turbo) | 8189 | `./stack up comfyui` (weights: `engines/comfyui/download-models.sh`) |
 
 Default `STACK_ENGINES=gufo,llama,piper,whisper` (`LLAMA_SERVICES=llama-embeddings` only — no sticky/coder).
 **`dual_llm` / `coexist_capacity`:** only two **llama** LLM routers under KV/GTT load — **not** piper+whisper+halogen. Multi-engine health = `./bench smoke`.
@@ -59,8 +61,10 @@ Single entrypoint — code under `tools/bench/`, results under `output/bench/`, 
 
 | Subcommand | Measures | Engines |
 |---|---|---|
-| `./bench smoke` | HTTP up? | **all** |
+| `./bench smoke` | HTTP up? | **all** (+ comfyui · rerank) |
 | `./bench audio` | TTS latency / STT RTF | piper · whisper |
+| `./bench image` | s/image cold/warm, size ladder | comfyui · gufo-image |
+| `./bench mix` | **simultaneous** LLM+image+STT+TTS: degradation, wall time, RAM/GTT/power timeline | BYO live stack |
 | `./bench throughput` | PP/TG | llama native · halogen/gufo HTTP |
 | `./bench sched` | latency under load | llama · `dual_llm` optional |
 | `./bench quality` | HumanEval | llama · halogen/gufo HTTP |

@@ -12,6 +12,7 @@ ENGINE_HALOGEN_DIR="${ENGINE_HALOGEN_DIR:-$PROJECT_ROOT/engines/halogen-flash}"
 ENGINE_GUFO_DIR="${ENGINE_GUFO_DIR:-$PROJECT_ROOT/engines/gufo}"
 ENGINE_PIPER_DIR="${ENGINE_PIPER_DIR:-$PROJECT_ROOT/engines/piper}"
 ENGINE_WHISPER_DIR="${ENGINE_WHISPER_DIR:-$PROJECT_ROOT/engines/whisper-cpp}"
+ENGINE_COMFYUI_DIR="${ENGINE_COMFYUI_DIR:-$PROJECT_ROOT/engines/comfyui}"
 
 # Weights parent: gguf/ · hgn/ · stt/ · tts/
 # Default without .env: ~/data/models if it exists, else <repo>/models
@@ -30,17 +31,34 @@ HALOGEN_MODELS="${HALOGEN_MODELS:-$MODELS_ROOT/hgn/qwen38flash}"
 # Gufo mounts gguf root
 GUFO_MODELS="${GUFO_MODELS:-$MODELS_DIR}"
 
-# Home-stack defaults without .env (Gufo Flash-Next Q4 + embeddings + voice — no sticky)
+# ComfyUI data root (weights/output/state): existing shared store wins
+# (~/Documents/Comfyui/data — also used by the old 8188 stack), else $MODELS_ROOT/comfyui.
+if [[ -z "${COMFY_DATA:-}" ]]; then
+  if [[ -d "${HOME}/Documents/Comfyui/data" ]]; then
+    COMFY_DATA="${HOME}/Documents/Comfyui/data"
+  else
+    COMFY_DATA="${MODELS_ROOT}/comfyui"
+  fi
+fi
+COMFY_MODELS="${COMFY_MODELS:-$COMFY_DATA/models}"
+
+# Home-stack defaults without .env (Gufo Qwen4-35B-A3B + embeddings + voice + image — no sticky)
 : "${STACK_ENGINES:=gufo,llama,piper,whisper}"
 : "${LLAMA_SERVICES:=llama-embeddings}"
-: "${SMOKE_ENGINES:=gufo,piper,whisper}"
-: "${GUFO_MODEL:=/models/chat/large/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf}"
+: "${SMOKE_ENGINES:=gufo,comfyui,piper,whisper}"
+: "${GUFO_MODEL:=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
+: "${GUFO_MMPROJ:=/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf}"
 : "${GUFO_CONTEXT:=262144}"
 # Gufo preallocates KV *per session* (not a shared pool like Halogen).
-# sessions×context must fit — 4×262k → "request-state claim exceeds state capacity".
-: "${GUFO_SESSIONS:=1}"
-: "${GUFO_EXTRA_ARGS:=--context ${GUFO_CONTEXT}}"
-export GUFO_MODEL GUFO_CONTEXT GUFO_SESSIONS GUFO_EXTRA_ARGS
+# sessions×context must fit — 4×262k needs gufo ≥ 1f7792b (qwen4exp shared
+# engine, live on Jarvis); older builds → GUFO_SESSIONS=1.
+: "${GUFO_SESSIONS:=4}"
+# Qwen4 carries its own MTP head — --speculative mtp needs no draft file.
+# Flash-Next/DFlash2 users: override (GUFO_SPECULATIVE=dflash2 + GUFO_DFLASH_MODEL).
+: "${GUFO_SPECULATIVE:=mtp}"
+: "${GUFO_EXTRA_ARGS:=--context ${GUFO_CONTEXT} --max-tokens 32768}"
+export GUFO_MODEL GUFO_MMPROJ GUFO_CONTEXT GUFO_SESSIONS GUFO_SPECULATIVE GUFO_EXTRA_ARGS
+export COMFY_DATA COMFY_MODELS ENGINE_COMFYUI_DIR
 # LLAMA_DAILY_SERVICES: optional override only — restore prefers live snapshot from stop_daily
 
 # Live llama.ini presets next to compose (templates: engines/llama-cpp/presets/ini/)

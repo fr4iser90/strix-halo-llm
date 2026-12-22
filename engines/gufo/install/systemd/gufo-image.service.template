@@ -1,0 +1,25 @@
+# Gerendert von engines/gufo/install/install.sh → /etc/systemd/system/gufo-image.service
+# Config: /etc/strix-halo-llm/gufo.env (GUFO_IMAGE_PORT / GUFO_IMAGE_MODEL)
+# Gewichte: `gufo model install qwen-image-2.1-turbo` (~32,5 GB Diffusers-Baum)
+# Bench-Hook: ./bench image --engine gufo-image (GUFO_IMAGE_BASE_URL=:8090)
+[Unit]
+Description=Gufo image server — Qwen-Image-2.1 Turbo (/v1/images/generations, :8090)
+Documentation=https://github.com/gufo-org/gufo/blob/main/docs/extensions.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=video render
+EnvironmentFile=/etc/strix-halo-llm/gufo.env
+LimitMEMLOCK=infinity
+WorkingDirectory=@HOME@
+ExecStart=/bin/sh -c 'exec "$GUFO_BIN" serve image --host "$GUFO_HOST" --port "$GUFO_IMAGE_PORT" --model "$GUFO_IMAGE_MODEL"'
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

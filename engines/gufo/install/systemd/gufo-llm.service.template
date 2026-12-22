@@ -1,0 +1,28 @@
+# Gerendert von engines/gufo/install/install.sh → /etc/systemd/system/gufo-llm.service
+# Flags/Pfade stehen in /etc/strix-halo-llm/gufo.env — dort ändern, dann restart.
+[Unit]
+Description=Gufo LLM server — Qwen4-35B-A3B chat/vision (OpenAI-compatible, :8080)
+Documentation=https://github.com/gufo-org/gufo/blob/main/docs/install.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+# GPU-Zugriff (gufo-Doku: video+render; accel nur bei --npu nötig)
+SupplementaryGroups=video render
+EnvironmentFile=/etc/strix-halo-llm/gufo.env
+# GTT/locked memory: gufo will unlimited memlock (docs/install.md „Memory settings“)
+LimitMEMLOCK=infinity
+WorkingDirectory=@HOME@
+# exec → die Shell wird durch gufo ersetzt, systemd trackt den echten Prozess.
+# Unquoted $GUFO_EXTRA_ARGS = gewolltes Word-Splitting der Flag-Liste.
+ExecStart=/bin/sh -c 'exec "$GUFO_BIN" serve llm --host "$GUFO_HOST" --port "$GUFO_PORT" --model "$GUFO_MODEL" ${GUFO_MMPROJ:+--mmproj "$GUFO_MMPROJ"} ${GUFO_SPECULATIVE:+--speculative "$GUFO_SPECULATIVE"} ${GUFO_SESSIONS:+--sessions "$GUFO_SESSIONS"} $GUFO_EXTRA_ARGS'
+Restart=on-failure
+RestartSec=15
+# Modell-Load dauert Minuten; SIGTERM bekommt 90 s für laufende Requests.
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

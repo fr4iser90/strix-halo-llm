@@ -1,0 +1,23 @@
+# Gerendert von engines/gufo/install/install.sh → /etc/systemd/system/gufo-rerank.service
+# Config: /etc/strix-halo-llm/gufo.env (GUFO_RERANK_PORT / GUFO_RERANK_MODEL)
+[Unit]
+Description=Gufo rerank server — Qwen3-Reranker-0.6B (:11540)
+Documentation=https://github.com/gufo-org/gufo/blob/main/docs/extensions.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=video render
+EnvironmentFile=/etc/strix-halo-llm/gufo.env
+LimitMEMLOCK=infinity
+WorkingDirectory=@HOME@
+ExecStart=/bin/sh -c 'exec "$GUFO_BIN" serve rerank --host "$GUFO_HOST" --port "$GUFO_RERANK_PORT" --model "$GUFO_RERANK_MODEL"'
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

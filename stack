@@ -38,15 +38,18 @@ Usage: ./stack [<command>] [engine[,engine…]]
   models        list missing/present weights (model-dl.sh list)
   help
 
-Engines: llama · halogen · gufo · piper · whisper
+Engines: llama · halogen · gufo · piper · whisper · comfyui
 
 Defaults live in paths.sh / compose (no .env required). Optional overrides:
-  STACK_ENGINES=gufo,llama,piper,whisper
+  STACK_ENGINES=gufo,llama,piper,whisper,comfyui
   LLAMA_SERVICES=llama-embeddings
-  GUFO_MODEL=/models/chat/large/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf
-  GUFO_SESSIONS=1
-  GUFO_EXTRA_ARGS=--context 262144
+  GUFO_MODEL=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+  GUFO_MMPROJ=/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf
+  GUFO_SESSIONS=4
+  GUFO_SPECULATIVE=mtp
+  GUFO_EXTRA_ARGS=--context 262144 --max-tokens 32768
   MODELS_ROOT / MODELS_DIR / GUFO_MODELS / HALOGEN_MODELS / TTS_MODELS / STT_MODELS
+  COMFY_DATA / COMFY_MODELS / COMFY_PUBLISH_PORT
 EOF
 }
 
@@ -181,23 +184,45 @@ engine_compose_up() {
         docker compose "${envf[@]}" -f compose.yaml up -d)
       ;;
     gufo)
+      # Native-Install (systemd/~/Documents/gufo) hat Vorrang vor docker compose:
+      # läuft schon was auf :8080, wird NICHT noch ein Containerstarted.
+      if curl -sfS --max-time 3 "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/ready" >/dev/null 2>&1 \
+        || curl -sfS --max-time 3 "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/v1/models" >/dev/null 2>&1; then
+        log "gufo läuft bereits auf :${GUFO_PUBLISH_PORT:-8080} (native?) — docker compose übersprungen"
+        return 0
+      fi
       : "${GUFO_MODELS:=${MODELS_DIR}}"
       [[ -d "${GUFO_MODELS}" ]] \
         || die "set GUFO_MODELS (host gguf root mounted at /models); got: ${GUFO_MODELS:-unset}"
-      : "${GUFO_MODEL:=/models/chat/large/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf}"
+      : "${GUFO_MODEL:=/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
       : "${GUFO_CONTEXT:=262144}"
-      : "${GUFO_SESSIONS:=1}"
-      : "${GUFO_EXTRA_ARGS:=--context ${GUFO_CONTEXT}}"
+      : "${GUFO_SESSIONS:=4}"
+      : "${GUFO_EXTRA_ARGS:=--context ${GUFO_CONTEXT} --max-tokens 32768}"
       log "gufo up GUFO_MODEL=$GUFO_MODEL sessions=$GUFO_SESSIONS GUFO_EXTRA_ARGS=$GUFO_EXTRA_ARGS"
       local -a envf=()
       [[ -f "$ROOT/.env" ]] && envf=(--env-file "$ROOT/.env")
       (cd "$ENGINE_GUFO_DIR" && \
         GUFO_MODELS="$GUFO_MODELS" GUFO_MODEL="$GUFO_MODEL" \
+        GUFO_MMPROJ="${GUFO_MMPROJ:-}" \
         GUFO_SESSIONS="$GUFO_SESSIONS" \
         GUFO_EXTRA_ARGS="$GUFO_EXTRA_ARGS" \
         GUFO_SPECULATIVE="${GUFO_SPECULATIVE:-}" \
         GUFO_DFLASH_MODEL="${GUFO_DFLASH_MODEL:-}" \
         docker compose "${envf[@]}" -f compose.yaml up -d --force-recreate)
+      ;;
+    comfyui|image|imagegen)
+      [[ -d "${COMFY_MODELS:-}" ]] \
+        || die "COMFY_MODELS unset/missing (${COMFY_MODELS:-unset}) — ./engines/comfyui/download-models.sh"
+      if [[ ! -d "${COMFY_MODELS}/diffusion_models" ]]; then
+        die "keine Gewichte in ${COMFY_MODELS} — ./engines/comfyui/download-models.sh (~17,4 GB)"
+      fi
+      log "comfyui up COMFY_DATA=$COMFY_DATA port=${COMFY_PUBLISH_PORT:-8189} (erster Build dauert)"
+      local -a envf=()
+      [[ -f "$ROOT/.env" ]] && envf=(--env-file "$ROOT/.env")
+      (cd "$ENGINE_COMFYUI_DIR" && \
+        COMFY_DATA="$COMFY_DATA" COMFY_MODELS="$COMFY_MODELS" \
+        COMFY_PUBLISH_PORT="${COMFY_PUBLISH_PORT:-8189}" \
+        docker compose "${envf[@]}" -f compose.yaml up -d --build)
       ;;
     piper|tts)
       log "piper up TTS_MODELS=$TTS_MODELS"
@@ -250,6 +275,10 @@ engine_compose_down() {
       log "whisper down"
       (cd "$ENGINE_WHISPER_DIR" && docker compose -f compose.yaml down 2>/dev/null) || true
       ;;
+    comfyui|image|imagegen)
+      log "comfyui down"
+      (cd "$ENGINE_COMFYUI_DIR" && docker compose -f compose.yaml down 2>/dev/null) || true
+      ;;
     *) die "unknown engine: $eng" ;;
   esac
 }
@@ -274,6 +303,8 @@ stack_status() {
   probe "llama-coder" "http://127.0.0.1:11538/v1/models" || true
   probe "gufo"     "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/ready" || \
     probe "gufo"   "http://127.0.0.1:${GUFO_PUBLISH_PORT:-8080}/v1/models" || true
+  probe "comfyui"  "http://127.0.0.1:${COMFY_PUBLISH_PORT:-8189}/system_stats" || true
+  probe "rerank"   "http://127.0.0.1:${GUFO_RERANK_PORT:-11540}/v1/models" || true
   echo ""
   echo "STACK_ENGINES=${STACK_ENGINES:-unset}"
   echo "LLAMA_SERVICES=${LLAMA_SERVICES:-unset}  LLAMA_DAILY_SERVICES=${LLAMA_DAILY_SERVICES-unset}"
@@ -282,6 +313,7 @@ stack_status() {
   echo "  MODELS_DIR=${MODELS_DIR:-?}"
   echo "  HALOGEN_MODELS=${HALOGEN_MODELS:-unset}"
   echo "  TTS_MODELS=${TTS_MODELS:-?}  STT_MODELS=${STT_MODELS:-?}"
+  echo "  COMFY_DATA=${COMFY_DATA:-?}  COMFY_MODELS=${COMFY_MODELS:-?}"
 }
 
 resolve_engines() {
@@ -322,21 +354,23 @@ cmd_defaults() {
   local choice root_models
   ensure_env_file
   choice="$(pick 'Default stack preset (writes .env):' \
-    'Home: Gufo Flash-Next Q4 @ 262k + embeddings + TTS + STT' \
+    'Home: Gufo Qwen4-35B @ 262k + embeddings + TTS + STT + Image-Gen' \
     'Lab: Halogen + embeddings + TTS + STT' \
     'Llama sticky + coder only' \
     'Llama sticky+coder + TTS + STT' \
     'Cancel')"
   case "$choice" in
     Home*|*'Gufo'*)
-      env_set STACK_ENGINES "gufo,llama,piper,whisper"
+      env_set STACK_ENGINES "gufo,llama,piper,whisper,comfyui"
       env_set LLAMA_SERVICES "llama-embeddings"
       env_set LLAMA_DAILY_SERVICES "llama-embeddings"
-      env_set SMOKE_ENGINES "gufo,piper,whisper"
-      env_set GUFO_MODEL "/models/chat/large/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf"
+      env_set SMOKE_ENGINES "gufo,comfyui,piper,whisper"
+      env_set GUFO_MODEL "/models/chat/large/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+      env_set GUFO_MMPROJ "/models/chat/large/Qwen4-35B-A3B-mmproj-BF16.gguf"
       env_set GUFO_CONTEXT "262144"
-      env_set GUFO_SESSIONS "1"
-      env_set GUFO_EXTRA_ARGS "--context 262144"
+      env_set GUFO_SESSIONS "4"
+      env_set GUFO_SPECULATIVE "mtp"
+      env_set GUFO_EXTRA_ARGS "--context 262144 --max-tokens 32768"
       ;;
     Lab*|*'Halogen'*)
       env_set STACK_ENGINES "halogen,llama,piper,whisper"
