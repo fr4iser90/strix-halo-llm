@@ -228,6 +228,9 @@ DATA = {
 
 EX = []
 LANG = 'en'
+# Piper-Stimme pro Sprache — /audio/speech akzeptiert ein voice-Feld; der
+# Server globt das Voices-Verzeichnis pro Request (kein Restart nötig).
+VOICE_BY_LANG = {"en": "en_US-lessac-high", "de": "de_DE-thorsten-high"}
 
 
 def model_of(url):
@@ -312,8 +315,10 @@ def wav_seconds(path):
         return w.getnframes() / float(w.getframerate())
 
 
-def tts_synth(text, dest):
+def tts_synth(text, dest, voice=""):
     payload = {"input": text, "model": "tts"}
+    if voice:
+        payload["voice"] = voice
     req = urllib.request.Request(TTS + "/audio/speech", data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"})
     t0 = time.monotonic()
@@ -390,7 +395,7 @@ def run_tts(d, out):
     for i, text in enumerate(d["tts"], 1):
         dest = f"{out}/tts-{i}.wav"
         try:
-            wall = tts_synth(text, dest)
+            wall = tts_synth(text, dest, VOICE_BY_LANG.get(LANG, ""))
             a_s = round(wav_seconds(dest), 2)
             add(f"tts-{i}", f"TTS · Beispiel {i}", "tts", True, wall,
                 {"audio_s": a_s, "rtf": round(wall / a_s, 3) if a_s else None},
@@ -403,7 +408,7 @@ def run_stt(d, out):
     for i, sentence in enumerate(d["stt"], 1):
         dest = f"{out}/stt-{i}.wav"
         try:
-            tts_synth(sentence, dest)
+            tts_synth(sentence, dest, VOICE_BY_LANG.get(LANG, ""))
             a_s = round(wav_seconds(dest), 2)
             t0 = time.monotonic()
             p = subprocess.run(["curl", "-sfS", "--max-time", "600", "-X", "POST",
