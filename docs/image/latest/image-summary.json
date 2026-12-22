@@ -1,0 +1,22 @@
+{
+  "engine": "comfyui",
+  "base": "http://127.0.0.1:8189",
+  "model": "qwen_image_2.1_turbo_int8_convrot",
+  "steps": 8,
+  "runs_total": 3,
+  "runs_ok": 3,
+  "by_size": {
+    "1024x1024": {
+      "n_ok": 3,
+      "n_total": 3,
+      "mean_s": 36.04,
+      "median_s": 36.04,
+      "min_s": 24.04,
+      "max_s": 48.05
+    }
+  },
+  "mem_avail_gib_min": 16.63,
+  "gtt_used_gib_max": 84.6,
+  "images_dir": "/home/Jarvis/Documents/Git/strix-halo-llm/output/bench/image/comfyui-20261222T130751Z/images",
+  "prompts_used": 5
+}

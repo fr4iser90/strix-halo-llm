@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Publish curated bench artifacts to docs/ for GitHub Pages.
+# Publish the stack dashboard + measured bench data to docs/ (GitHub Pages).
 #
-# Pages = measured benches only (host, capacity, sched metrics, throughput, quality).
-# Recommendations / planner / apply-plan stay local under output/bench/ — NOT copied.
-#
-#   ./tools/bench/publish-docs.sh
 #   ./bench publish
+#   tools/bench/publish-docs.sh
+#
+# Pages = Stack-Übersicht (Komponenten/RAM) + solo/vollast-Metrics + Beispiele.
+# Die alten Vergleichs-Seiten (context/quality/capacity/scheduling/matrix/…)
+# werden aus docs/ geräumt — es gibt nur noch den Stack-Dashboard.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC="$ROOT/output/bench"
 DST="$ROOT/docs"
-
-mkdir -p "$DST/throughput/latest" "$DST/scheduling/latest" "$DST/quality" "$DST/capacity/latest"
 
 copy_if() {
   local from="$1" to="$2"
@@ -23,105 +22,75 @@ copy_if() {
   fi
 }
 
-echo "=== publish docs/ (GitHub Pages — benches only, no recommendations) ==="
+echo "=== publish docs/ (GitHub Pages — Stack-Dashboard) ==="
 
-# Hardware snapshot (always refresh on publish host)
+# Hardware snapshot on the publish host (read-only probe)
 if [[ -x "$ROOT/tools/bench/probe-host.sh" ]]; then
   "$ROOT/tools/bench/probe-host.sh" || true
 fi
 
-# Rebuild index (overview + detail pages + ops.html)
+# Dashboard HTML
 if [[ -x "$ROOT/tools/bench/build-index.sh" ]]; then
   "$ROOT/tools/bench/build-index.sh" || true
 fi
-# Planner / ops stay local-only (not copied below)
 
-copy_if "$SRC/host.json" "$DST/host.json"
+# Stale comparison-suite pages aus docs/ räumen
+rm -rf "$DST/capacity" "$DST/scheduling" "$DST/quality" "$DST/matrix" \
+       "$DST/throughput" 2>/dev/null || true
+rm -f "$DST/context.html" "$DST/quality.html" "$DST/ops.html" "$DST/planner.html" \
+      "$DST/pages-index.html" "$DST/host.html" "$DST/chart.umd.min.js" \
+      "$DST/index.md" 2>/dev/null || true
+
 copy_if "$SRC/index.html" "$DST/index.html"
-copy_if "$SRC/context.html" "$DST/context.html"
-copy_if "$SRC/quality.html" "$DST/quality.html"
-copy_if "$SRC/host.html" "$DST/host.html"
-copy_if "$SRC/index.md" "$DST/index.md"
-copy_if "$SRC/chart.umd.min.js" "$DST/chart.umd.min.js"
+copy_if "$SRC/host.json" "$DST/host.json"
+copy_if "$SRC/mix/latest/mix-summary.json" "$DST/mix/latest/mix-summary.json"
+copy_if "$SRC/audio/latest/piper-summary.json" "$DST/audio/latest/piper-summary.json"
+copy_if "$SRC/audio/latest/whisper-summary.json" "$DST/audio/latest/whisper-summary.json"
+copy_if "$SRC/image/latest/image-summary.json" "$DST/image/latest/image-summary.json"
 
-copy_if "$SRC/throughput/latest/compare.html" "$DST/throughput/latest/compare.html"
-copy_if "$SRC/throughput/latest/compare.md" "$DST/throughput/latest/compare.md"
-copy_if "$SRC/throughput/latest/meta.json" "$DST/throughput/latest/meta.json"
-if [[ -d "$SRC/throughput/latest/by-engine" ]]; then
-  mkdir -p "$DST/throughput/latest/by-engine"
-  cp -a "$SRC/throughput/latest/by-engine/." "$DST/throughput/latest/by-engine/"
-  echo "  + docs/throughput/latest/by-engine/"
-fi
-
-copy_if "$SRC/scheduling/latest/compare.html" "$DST/scheduling/latest/compare.html"
-copy_if "$SRC/scheduling/latest/compare.md" "$DST/scheduling/latest/compare.md"
-copy_if "$SRC/scheduling/latest/summary.json" "$DST/scheduling/latest/summary.json"
-copy_if "$SRC/scheduling/latest/manifest.json" "$DST/scheduling/latest/manifest.json"
-# intentionally NOT: apply-plan.json, planner.html
-
-copy_if "$SRC/capacity/latest/compare.md" "$DST/capacity/latest/compare.md"
-copy_if "$SRC/capacity/latest/manifest.json" "$DST/capacity/latest/manifest.json"
-copy_if "$SRC/capacity/cells.jsonl" "$DST/capacity/cells.jsonl"
-copy_if "$SRC/capacity/progress.json" "$DST/capacity/progress.json"
-copy_if "$SRC/matrix/progress.json" "$DST/matrix/progress.json"
-
-# Quality: copy latest summaries + index if any
-if [[ -d "$SRC/quality" ]]; then
-  find "$SRC/quality" -maxdepth 3 \( -name 'summary.json' -o -name 'compare.md' -o -name 'compare.html' -o -name 'latest.json' -o -name 'index.md' \) \
-    -print0 2>/dev/null | while IFS= read -r -d '' f; do
-    rel="${f#"$SRC/"}"
-    copy_if "$f" "$DST/$rel"
-  done
-fi
-
-# Remove stale recommendation / operator artifacts from docs/ if previously published
-rm -f "$DST/planner.html" "$DST/ops.html" "$DST/pages-index.html" "$DST/scheduling/latest/apply-plan.json" 2>/dev/null || true
-
-# Landing hint if index missing
+# Landing hint if dashboard missing (no data yet)
 if [[ ! -f "$DST/index.html" ]]; then
   cat >"$DST/index.html" <<'HTML'
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>strix-halo-llm benches</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>strix-halo-llm</title></head>
 <body>
 <h1>strix-halo-llm</h1>
-<p>No bench dashboard published yet. On the build host run <code>./bench index && ./bench publish</code>.</p>
+<p>No dashboard published yet. On the bench host run <code>./bench mix</code>,
+then <code>./bench publish</code>.</p>
 </body></html>
 HTML
   echo "  + docs/index.html (placeholder)"
 fi
 
-# Pages config (project site at /strix-halo-llm/)
 if [[ ! -f "$DST/.nojekyll" ]]; then
   touch "$DST/.nojekyll"
   echo "  + docs/.nojekyll"
 fi
 
 cat >"$DST/README.md" <<'EOF'
-# GitHub Pages (benchmark results only)
+# GitHub Pages — Strix Halo Stack-Dashboard
 
-Static site — **measured benches** with a short overview plus detail pages:
+Statische Seite aus **gemessenen** Bench-Läufen:
 
-- `index.html` — Overview (at a glance, speed, throughput, HumanEval)
-- `context.html` — Max context, prompt-cost chart, full KV grid
-- `quality.html` — Code correctness
-- `host.html` — Hardware & build fingerprint
-
-Recommendation planner / apply-ini stay on the bench host (`output/bench/`), not here.
+- `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
+  Vollast-Metrics, mehrsprachige Beispiel-Anfragen, Install-Quickstart
+- `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
+- `host.json` — Hardware-Snapshot des Publish-Hosts
+- `llama-pin.md` — llama.cpp-Build-Pin (upstream master, Qwen4 mainline)
 
 Enable once per fork:
 
 1. Repo **Settings → Pages → Build and deployment**
-2. Source: **Deploy from a branch** (not “GitHub Actions”)
+2. Source: **Deploy from a branch** (not "GitHub Actions")
 3. Branch: `main` → folder **`/docs`** → Save
 
-Site: https://\<user\>.github.io/\<repo\>/
+Site: https://<user>.github.io/<repo>/
 
 ```bash
-./bench publish
-git add docs
-git commit -m "docs: refresh bench dashboard"
-git push
+./bench mix        # (auf dem Bench-Host) Messdaten erzeugen
+./bench publish    # Dashboard bauen + nach docs/ kopieren
+git add docs && git commit -m "docs: refresh stack dashboard" && git push
 ```
 EOF
 
-echo "✓ docs/ ready for GitHub Pages (benches only)"
+echo "✓ docs/ ready (Stack-Dashboard)"

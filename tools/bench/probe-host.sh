@@ -22,13 +22,9 @@ mkdir -p "$(dirname "$OUT")"
 PIN_FILE="$ROOT/.build/llama.pin"
 PIN_MD="$ROOT/docs/llama-pin.md"
 IMAGE="${LLAMA_IMAGE:-llama-cpp-vulkan-nix:latest}"
-POWER_URL="${GPU_POWER_URL:-}"
-THERMAL_URL="${GPU_THERMAL_URL:-}"
-# shellcheck source=scheduling/lib/metrics.sh
-source "$ROOT/tools/bench/scheduling/lib/metrics.sh"
-metrics_resolve_sidecar_urls
-POWER_URL="${GPU_POWER_URL:-}"
-THERMAL_URL="${GPU_THERMAL_URL:-}"
+# Sidecar (/power, /thermal) — Defaults wie sidecar/compose.yaml
+POWER_URL="${GPU_POWER_URL:-http://127.0.0.1:9105/power}"
+THERMAL_URL="${GPU_THERMAL_URL:-http://127.0.0.1:9105/thermal}"
 
 bench_python - "$OUT" "$ROOT" "$PIN_FILE" "$PIN_MD" "$IMAGE" "$POWER_URL" "$THERMAL_URL" <<'PY'
 import json, os, platform, re, subprocess, sys, urllib.request

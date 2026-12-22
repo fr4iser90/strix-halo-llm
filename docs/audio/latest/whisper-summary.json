@@ -1,0 +1,8 @@
+{
+  "engine": "whisper",
+  "n": 3,
+  "latency_ms_mean": 9075.35,
+  "latency_ms_median": 9132.56,
+  "rtf_mean": 4.5377,
+  "rtf_median": 4.5663
+}

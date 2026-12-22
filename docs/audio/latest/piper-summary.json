@@ -1,0 +1,8 @@
+{
+  "engine": "piper",
+  "n": 3,
+  "latency_ms_mean": 627.34,
+  "latency_ms_median": 455.28,
+  "latency_ms_min": 442.12,
+  "latency_ms_max": 984.61
+}
