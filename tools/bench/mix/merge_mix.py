@@ -29,7 +29,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mix_run import degradation  # noqa: E402  (stdlib-only, keine Side-Effects)
+from mix_run import CONFIG, degradation  # noqa: E402  (stdlib-only, keine Side-Effects)
 
 
 def load(path: str) -> dict:
@@ -130,16 +130,58 @@ def main() -> int:
     merged["degradation_pct"] = degrade
     merged["resources"] = agg_resources([seq.get("resources", {}), full.get("resources", {})])
     merged["seq_verdict"] = seq.get("verdict")
+
+    # Verdicts neu bewertet unter aktueller Policy (mix_run.CONFIG: Floor 5 seit
+    # 22.12., User-Entscheidung). Stamp-Summaries behalten ihr Runzeit-Verdict;
+    # merged File + runs[].verdict_recomputed sind die Page-Quelle. Gleicht die
+    # Regeln aus mix_run.main() 1:1 ab.
+    min_mem = CONFIG.get("min_mem_gib", 5.0)
+    warn_limit = CONFIG.get("warn_degrade_pct", 30.0)
+
+    def adjudicate(ph_list: list[dict], res: dict, deg_keys: list[str]) -> tuple[list, list]:
+        probs: list[str] = []
+        wrn: list[str] = []
+        for p in ph_list:
+            if p["jobs"] and p["fail"] / p["jobs"] > 0.2:
+                probs.append(f"phase '{p['phase']}': {p['fail']}/{p['jobs']} Jobs fehlgeschlagen")
+        if res.get("mem_avail_min_gib") is not None and res["mem_avail_min_gib"] < min_mem:
+            probs.append(f"MemAvailable {res['mem_avail_min_gib']} GiB < {min_mem} GiB Floor")
+        for k in deg_keys:
+            for key, val in (degrade.get(k) or {}).items():
+                if val is None:
+                    continue
+                limit = warn_limit if "tok_s" in key or "ttft" in key else 50.0
+                if val > limit:
+                    wrn.append(f"{k}: {key} +{val}% (Limit {limit}%)")
+        return probs, wrn
+
+    def verdict_of(probs: list, wrn: list) -> str:
+        return "FAIL" if probs else ("WARN" if wrn else "PASS")
+
+    seq_phases_deg = [p.get("phase") for p in seq_ph if p.get("phase") not in ("llm", "audio")]
+    full_phases_deg = [p.get("phase") for p in full_ph if p.get("phase") not in ("llm", "audio")]
+    sp, sw = adjudicate(seq_ph, seq.get("resources") or {}, seq_phases_deg)
+    fp, fw = adjudicate(full_ph, full.get("resources") or {}, full_phases_deg)
     merged["runs"] = [
         {"stamp": seq.get("stamp"), "verdict": seq.get("verdict"),
+         "verdict_recomputed": verdict_of(sp, sw),
          "phases": [p.get("phase") for p in seq_ph],
          "jobs": sum(p.get("jobs", 0) for p in seq_ph),
-         "warnings": seq.get("warnings", [])},
+         "warnings": seq.get("warnings", []), "warnings_recomputed": sw},
         {"stamp": full.get("stamp"), "verdict": full.get("verdict"),
+         "verdict_recomputed": verdict_of(fp, fw),
          "phases": [p.get("phase") for p in full_ph],
          "jobs": sum(p.get("jobs", 0) for p in full_ph),
-         "warnings": full.get("warnings", [])},
+         "warnings": full.get("warnings", []), "warnings_recomputed": fw},
     ]
+
+    problems = sp + fp
+    warns = sw + fw
+    merged["problems"] = problems
+    merged["warnings"] = warns
+    merged["verdict"] = verdict_of(problems, warns)
+    merged["verdict_policy"] = {"min_mem_gib": min_mem, "warn_degrade_pct": warn_limit,
+                                "note": "recomputed by merge_mix under current policy"}
 
     if out is None:
         mix_root = os.path.dirname(os.path.dirname(os.path.abspath(seq_path)))

@@ -70,7 +70,10 @@ CONFIG = {
     "image_workers": env_int("MIX_IMAGE_WORKERS", 1),
     "audio_workers": env_int("MIX_AUDIO_WORKERS", 1),
     "fill_tokens": env_int("MIX_FILL_TOKENS", 4096),
-    "min_mem_gib": env_float("MIX_MIN_MEM_GIB", 8.0),
+    # Floor 8 war eine Annahme aus der CPU-Whisper-Zeit. Gemessen 22.12. (User-
+    # Entscheidung): GPU-whisper-Vollast min 5.38–5.97 GiB bei 100 % Jobs —
+    # Floor 5 bleibt OOM-Frühwarnung; die Knappheit wird auf der Page dokumentiert.
+    "min_mem_gib": env_float("MIX_MIN_MEM_GIB", 5.0),
     "warn_degrade_pct": env_float("MIX_WARN_DEGRADE_PCT", 30.0),
     "sample_interval": env_float("MIX_SAMPLE_INTERVAL", 1.0),
     "sidecar_url": env("MIX_SIDECAR_URL", "http://127.0.0.1:9105"),

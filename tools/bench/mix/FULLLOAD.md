@@ -13,7 +13,7 @@ GPU-Zeitalter vergleicht — und beantwortet die eigentliche Frage:
 ## Kette (`fullrun.sh`)
 
 1. **Pre-Flight** (`preflight.sh`, read-only): Endpoints hart/weich, whisper
-   **auf GPU** (Vulkan0 im Container-Log), MemAvailable-Floor 8 GiB, GTT-INFO.
+   **auf GPU** (Vulkan0 im Container-Log), MemAvailable-Floor 5 GiB, GTT-INFO.
    Bei Hard-Fehler: Abbruch, kein Lauf.
 2. **Run 1 — sequentiell:** `./bench mix --phases llm,audio,llm-image`
    (Chat-Baseline, Audio-Baseline, Chat+Bild parallel).
@@ -37,25 +37,40 @@ tools/bench/mix/fullrun.sh      # Kette komplett (~10–15 min)
 Danach auf dem Gaming-PC: `rsync -a Jarvis@…:output/bench/mix/ output/bench/mix/`
 → `./bench publish`.
 
-## Erwartungswerte (Baseline = altes CPU-Whisper-Paar + Solo-Messungen)
+## Ergebnis der Messung 22.12. (GPU-whisper)
 
-| Metrik | alt (CPU-whisper) | neu erwartet | Anmerkung |
+Paar: seq `20261222T195134Z` + full `20261222T195620Z` (clean; ein erster
+Anlauf war durch comfyui-Queue-Rückstände aus einem abgebrochenen Vorlauf
+kontaminiert und wurde verworfen).
+
+| Metrik | seq | full | alt (CPU-whisper, full) |
 |---|---|---|---|
-| Chat solo | 47.9 tok/s · TTFT 0.054 s | ~gleich | GPU-whisper affects nur Audio-Phasen |
-| STT solo RTF | 3.08 (CPU) | **~0.2 (GPU)** | gemessen 22.12.; der ganze Punkt des neuen Paares |
-| TTS solo wall | 1.18 s | ~gleich | piper bleibt CPU |
-| llm-image: Chat TTFT | +222 % | ähnlich | Phase ist per Design parallel → WARN-Schwelle (30 %) inherent |
-| **Vollast: Chat tok/s** | 13.15 (−72.6 %) | **≤ 13.15** | GPU-STT contendet mit Decode — DIE Messung |
-| Vollast: STT RTF | 2.74 (CPU) | **0.3–1.5 (Annahme)** | GPU-STT unter Last: contention gegen Decode+Bild; offen = Ziel |
-| GTT peak | 90.74 GiB | **~94 GiB** | +3.1 GB whisper-GPU; Pool ~120 GiB → Kopf ok |
-| MemAvailable min | 11.53 GiB | ~gleich | whisper nutzt GTT-Pool, nicht System-RAM |
-| Temp max | 104 °C | ~gleich | APU bleibt heiß |
-| Verdict full | PASS (46/46) | PASS erwartet | wenn 0 Errors + Mem-Floor |
+| Chat tok/s | 44.2 | **32.65** (−26 %) | 13.15 (−73 %) |
+| Chat TTFT | 0.054 s | 0.077 s (+42.6 %) | 0.097 s |
+| STT RTF | 0.257 | **0.19** | 2.74 |
+| TTS wall | 1.0 s | 1.08 s (+8 %) | 1.35 s |
+| Image | 36.5 s | 38.5 s | ~36 s |
+| Jobs | 55/55 | 46/46 | 101/101 |
+| MemAvailable min | 5.97 GiB | 5.38 GiB | 11.5–12.2 GiB |
+| GTT peak | 101.2 GiB | 101.2 GiB | 90.7 GiB |
+| Temp / Power max | 101 °C / 104.7 W | 100 °C / 106.5 W | 104 °C / 101.9 W |
+
+**Befund:** whisper-GPU contendet unter Vollast NICHT mit dem Chat-Decode —
+im Gegenteil: CPU-whisper lastete früher stark auf dem Stack (alt: 13.15 tok/s
+unter Vollast), GPU-whisper hält den Chat bei 32.65 tok/s (−26 % ggü. solo).
+Die eigentliche Engstelle ist System-RAM: GTT peak 101/120 GiB (idle 80 +
+whisper 3.1 + comfyui-Diffusion ~18) drückt MemAvailable auf ~5.4–6.0 GiB.
+Der alte 8-GiB-Floor (Annahme aus der CPU-Whisper-Zeit) wurde gerissen →
+**User-Entscheidung: Floor 5** (OOM-Frühwarnung bleibt; 100 % Jobs überstanden
+es; Knappheit dokumentiert auf der Page).
+
+Verdict merged: **WARN** — full-TTFT +42.6 % (> 30 %-Limit; absolut nur +23 ms),
+0 Fehler. seq-Lauf unter Floor 5: PASS (llm-image-Degradation nur +1.9 %/−14.9 %).
 
 ## Watch-Items während des Laufs
 
 - whisper-Log muss „Vulkan0" zeigen (preflight prüft das vorab).
-- Wenn MemAvailable unter 8 GiB fällt → FAIL (Floor wie `MIX_MIN_MEM_GIB`).
+- Wenn MemAvailable unter 5 GiB fällt → FAIL (Floor wie `MIX_MIN_MEM_GIB`).
 - Slot-CSV (`slots-fullrun-*.csv`): Alltags-Traffic mischt mit (wie letztes Mal
   76 % der Laufzeit 1/4 Slots belegt) — bei Vergleich mit alter Kette mitdenken.
 

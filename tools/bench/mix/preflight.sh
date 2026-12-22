@@ -29,7 +29,9 @@ PIPER_URL="http://127.0.0.1:${PIPER_PUBLISH_PORT:-9001}"
 RERANK_URL="http://127.0.0.1:${GUFO_RERANK_PORT:-11540}"
 EMBED_URL="http://127.0.0.1:${LLAMA_EMBEDDINGS_PORT:-11536}"
 SIDECAR_URL="http://127.0.0.1:${SIDECAR_PORT:-9105}"
-MEM_FLOOR_GIB="${MIX_MIN_MEM_GIB:-8}"
+# Floor 5 seit 22.12. (User-Entscheidung): GPU-whisper-Vollast misst min ~5.4–6.0 GiB
+# bei 100 % Jobs; 8 war eine Annahme aus der CPU-Whisper-Zeit. OOM-Frühwarnung bleibt.
+MEM_FLOOR_GIB="${MIX_MIN_MEM_GIB:-5}"
 
 fail=0; warn=0
 ok()    { printf '  OK    %s\n' "$*"; }

@@ -86,7 +86,7 @@ TR = {
                   "{fails} errors — and total runtime is {dpct}% shorter. But per-request "
                   "latency gets worse: chat decode {solo_tok} → {full_tok} tok/s, "
                   "TTFT {dttft}%, TTS wall {dtts}%."),
-        "s4_p3": "Run 1 sequential: <span class='badge warn'>WARN</span> (threshold exceeded in the llm-image phase) · run 2 full load: <span class='badge ok'>PASS</span>.",
+        "s4_p3": "Run 1 sequential: {b1} · run 2 full load: {b2} — verdicts recomputed under the current policy (section 7).",
         "th_measures": "Measurement", "th_run1": "Run 1 sequential", "th_run2": "Run 2 full load", "th_dwall": "Δ wall",
         "r_total": "Total runtime (wall)", "r_chat_solo": "Chat · solo (seq. only)",
         "r_chat_full": "Chat · under image load → full load", "r_image": "Image",
@@ -142,10 +142,11 @@ TR = {
                    "all numbers were measured on the NixOS reference host; the Debian/Ubuntu paths exist "
                    "in-tree but were not run here."),
         "s7_v_h": "Does everything pass?",
-        "s7_v_p": ("Full-load run: <span class='badge ok'>PASS</span> — {jobs}/{total} jobs, {fails} errors. "
-                   "Sequential run: <span class='badge warn'>WARN</span> (threshold exceeded in the "
-                   "llm-image phase), also 0 errors. The host stayed inside its limits: GTT peak "
-                   "{gtt} GiB of ~120 GiB, MemAvailable min {mem} GiB, max {temp} °C / {power} W (APU)."),
+        "s7_v_p": ("Full-load run: {badge} — {jobs}/{total} jobs, {fails} errors. "
+                   "GTT peak {gtt} GiB of ~120 GiB usable pool; MemAvailable min {mem} GiB — "
+                   "policy floor {floor} GiB, lowered 2026-12-22 after measurement: the old 8 GiB "
+                   "was a pre-GPU-whisper assumption, the stack survived 100% of jobs below it. "
+                   "Max {temp} °C / {power} W (APU)."),
         "s8": "8 · Install &amp; adjust",
         "install_code": ("git clone https://github.com/fr4iser90/strix-halo-llm.git\ncd strix-halo-llm\n"
                          "./stack setup        # wizard: pick preset → download models → build image → up → smoke\n"
@@ -205,7 +206,7 @@ TR = {
                   "{fails} Fehler — und die Gesamtlauzeit ist {dpct}% kürzer. Aber die Latenz pro "
                   "Anfrage leidet: Chat-Decode {solo_tok} → {full_tok} tok/s, TTFT {dttft}%, "
                   "TTS-Wall {dtts}%."),
-        "s4_p3": "Run 1 sequentiell: <span class='badge warn'>WARN</span> (Schwellen-Überschreitung in der llm-image-Phase) · Run 2 Vollast: <span class='badge ok'>PASS</span>.",
+        "s4_p3": "Run 1 sequentiell: {b1} · Run 2 Vollast: {b2} — Verdicts neu bewertet unter aktueller Policy (Sektion 7).",
         "th_measures": "Messung", "th_run1": "Run 1 sequentiell", "th_run2": "Run 2 Vollast", "th_dwall": "Δ Wall",
         "r_total": "Gesamtlaufzeit (Wand)", "r_chat_solo": "Chat · solo (nur seq.)",
         "r_chat_full": "Chat · unter Bildlast → Vollast", "r_image": "Bild",
@@ -261,11 +262,11 @@ TR = {
                    "<strong>Ehrlicher Status:</strong> alle Zahlen stammen vom NixOS-Referenz-Host; die "
                    "Debian/Ubuntu-Pfade existieren im Tree, wurden hier aber nicht gefahren."),
         "s7_v_h": "Passt alles?",
-        "s7_v_p": ("Vollast-Lauf: <span class='badge ok'>PASS</span> — {jobs}/{total} Jobs, {fails} Fehler. "
-                   "Sequentieller Lauf: <span class='badge warn'>WARN</span> (Schwellen-Überschreitung in "
-                   "der llm-image-Phase), ebenfalls 0 Fehler. Der Host blieb innerhalb seiner Limits: "
-                   "GTT-Spitze {gtt} GiB von ~120 GiB, MemAvailable min {mem} GiB, max {temp} °C / "
-                   "{power} W (APU)."),
+        "s7_v_p": ("Vollast-Lauf: {badge} — {jobs}/{total} Jobs, {fails} Fehler. "
+                   "GTT-Spitze {gtt} GiB von ~120 GiB nutzbarem Pool; MemAvailable min {mem} GiB — "
+                   "Policy-Floor {floor} GiB, am 22.12.2026 nach Messung gesenkt: die alten 8 GiB "
+                   "waren eine Annahme aus der CPU-Whisper-Zeit, der Stack überstand 100 % der Jobs "
+                   "darunter. Max {temp} °C / {power} W (APU)."),
         "s8": "8 · Install &amp; Adjust",
         "install_code": ("git clone https://github.com/fr4iser90/strix-halo-llm.git\ncd strix-halo-llm\n"
                          "./stack setup        # Wizard: Preset wählen → Modelle laden → Image bauen → up → Smoke\n"
@@ -895,8 +896,16 @@ def render_compare(d):
         dttft=(f"{deg['llm_ttft_degrade_pct']:+.0f}" if deg.get("llm_ttft_degrade_pct") is not None else "—"),
         dtts=(f"{deg['tts_wall_degrade_pct']:+.0f}" if deg.get("tts_wall_degrade_pct") is not None else "—"),
     )
+    def _badge(i: int) -> str:
+        runs = mix.get("runs") or []
+        if i >= len(runs):
+            return "—"
+        v = runs[i].get("verdict_recomputed") or runs[i].get("verdict") or "?"
+        return {"PASS": "<span class='badge ok'>PASS</span>",
+                "WARN": "<span class='badge warn'>WARN</span>",
+                "FAIL": "<span class='badge bad'>FAIL</span>"}.get(v, E(v))
     return (
-        f"<p>{T('s4_p1')} {answer} {T('s4_p3')}</p>"
+        f"<p>{T('s4_p1')} {answer} {T('s4_p3').format(b1=_badge(0), b2=_badge(1))}</p>"
         + (f"<p class='note'>{run_info(mix)}</p>" if run_info(mix) else "")
         + table +
         f"<p><strong>{T('s4_links')}</strong>"
@@ -1066,8 +1075,14 @@ def render_ops(d):
     fails = sum(p.get("fail", 0) for p in mix.get("phases", []))
     verdict_html = ""
     if total:
+        verdict = mix.get("verdict", "?")
+        badge = {"PASS": "<span class='badge ok'>PASS</span>",
+                 "WARN": "<span class='badge warn'>WARN</span>",
+                 "FAIL": "<span class='badge bad'>FAIL</span>"}.get(verdict, E(verdict))
+        floor = (mix.get("verdict_policy") or {}).get("min_mem_gib", 8)
         verdict_html = (
             "<p>" + T("s7_v_p").format(
+                badge=badge, floor=floor,
                 jobs=total - fails, total=total, fails=fails,
                 gtt=fmt(res.get("gtt_used_max_gib")),
                 mem=fmt(res.get("mem_avail_min_gib")),
