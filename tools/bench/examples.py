@@ -501,8 +501,12 @@ def main():
                   if e.get("service") not in only and e.get("id") not in new_ids] + EX
         except Exception as e:  # noqa: BLE001 — Merge ist Best-Effort
             print(f"WARN: Merge übersprungen ({e})", flush=True)
-    with open(prev_path, "w", encoding="utf-8") as f:
+    # Atomic schreiben: ein Crash zwischen open("w") und dump() würde das
+    # bestehende examples.json truncieren (passiert 22.12. — Set war danach leer).
+    tmp_path = prev_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(EX, f, ensure_ascii=False, indent=1)
+    os.replace(tmp_path, prev_path)
     print(f"DONE {len(EX)} examples -> {out_dir}/examples.json", flush=True)
 
 
