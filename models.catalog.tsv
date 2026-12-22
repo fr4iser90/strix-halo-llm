@@ -71,6 +71,24 @@ en_US-lessac-high.onnx	tts	rhasspy/piper-voices	en/en_US/lessac/high/en_US-lessa
 en_US-lessac-high.onnx.json	tts	rhasspy/piper-voices	en/en_US/lessac/high/en_US-lessac-high.onnx.json
 en_US-ryan-high.onnx	tts	rhasspy/piper-voices	en/en_US/ryan/high/en_US-ryan-high.onnx
 en_US-ryan-high.onnx.json	tts	rhasspy/piper-voices	en/en_US/ryan/high/en_US-ryan-high.onnx.json
+fr_FR-siwis-medium.onnx	tts	rhasspy/piper-voices	fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx
+fr_FR-siwis-medium.onnx.json	tts	rhasspy/piper-voices	fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json
+es_ES-carlfm-medium.onnx	tts	rhasspy/piper-voices	es/es_ES/carlfm/medium/es_ES-carlfm-medium.onnx
+es_ES-carlfm-medium.onnx.json	tts	rhasspy/piper-voices	es/es_ES/carlfm/medium/es_ES-carlfm-medium.onnx.json
+it_IT-serena-high.onnx	tts	rhasspy/piper-voices	it/it_IT/serena/high/it_IT-serena-high.onnx
+it_IT-serena-high.onnx.json	tts	rhasspy/piper-voices	it/it_IT/serena/high/it_IT-serena-high.onnx.json
+ja_JP-kokoro-medium.onnx	tts	rhasspy/piper-voices	ja/ja_JP/kokoro/medium/ja_JP-kokoro-medium.onnx
+ja_JP-kokoro-medium.onnx.json	tts	rhasspy/piper-voices	ja/ja_JP/kokoro/medium/ja_JP-kokoro-medium.onnx.json
+zh_CN-chaowen-medium.onnx	tts	rhasspy/piper-voices	zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx
+zh_CN-chaowen-medium.onnx.json	tts	rhasspy/piper-voices	zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json
+pt_BR-cadu-medium.onnx	tts	rhasspy/piper-voices	pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx
+pt_BR-cadu-medium.onnx.json	tts	rhasspy/piper-voices	pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx.json
+nl_NL-alex-medium.onnx	tts	rhasspy/piper-voices	nl/nl_NL/alex/medium/nl_NL-alex-medium.onnx
+nl_NL-alex-medium.onnx.json	tts	rhasspy/piper-voices	nl/nl_NL/alex/medium/nl_NL-alex-medium.onnx.json
+pl_PL-darkman-medium.onnx	tts	rhasspy/piper-voices	pl/pl_PL/darkman/medium/pl_PL-darkman-medium.onnx
+pl_PL-darkman-medium.onnx.json	tts	rhasspy/piper-voices	pl/pl_PL/darkman/medium/pl_PL-darkman-medium.onnx.json
+ru_RU-denis-medium.onnx	tts	rhasspy/piper-voices	ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx
+ru_RU-denis-medium.onnx.json	tts	rhasspy/piper-voices	ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json
 #
 # --- STT (whisper.cpp under stt/) ---
 ggml-large-v3.bin	stt	ggerganov/whisper.cpp	ggml-large-v3.bin

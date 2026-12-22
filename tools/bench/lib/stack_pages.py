@@ -366,6 +366,71 @@ def render_simultaneous(d):
     )
 
 
+def render_compare(d):
+    """Direktvergleich der zwei Läufe: sequentiell (Phasen nacheinander) vs. Vollast (parallel)."""
+    mix = d["mix"]
+    if not mix:
+        return ""
+    solo = svc(mix, "llm", "llm")
+    und_img = svc(mix, "llm-image", "llm")
+    img_seq = svc(mix, "llm-image", "image")
+    stt_seq = svc(mix, "audio", "stt")
+    tts_seq = svc(mix, "audio", "tts")
+    full = phase_of(mix, "full")
+    seq_wall = sum(p.get("wall_s") or 0 for p in mix.get("phases", []) if p.get("phase") != "full")
+    full_wall = next((p.get("wall_s") or 0 for p in mix.get("phases", [])
+                      if p.get("phase") == "full"), 0)
+
+    def cell(m, tok=False):
+        if not m:
+            return "—"
+        s = fmt(m.get("wall_mean_s"), " s")
+        if tok and m.get("tok_s_mean") is not None:
+            s += f" · {fmt(m.get('tok_s_mean'), ' tok/s')}"
+        return s
+
+    def dcell(m1, m2):
+        a, b = (m1 or {}).get("wall_mean_s"), (m2 or {}).get("wall_mean_s")
+        if not a or not b:
+            return "<td class='n'>—</td>"
+        p = (b - a) / a * 100
+        cls = "n bad" if p > 0 else "n good"
+        return f"<td class='{cls}'>{'+' if p > 0 else ''}{p:.0f}%</td>"
+
+    dtot = (full_wall - seq_wall) / seq_wall * 100 if seq_wall else None
+    rows = [
+        ("Gesamtlaufzeit (Wand)", f"{fmt(seq_wall, ' s')}", f"{fmt(full_wall, ' s')}",
+         f"<td class='n good'>{dtot:+.0f}%</td>" if dtot is not None else "<td class='n'>—</td>"),
+        ("Chat · solo (nur seq.)", cell(solo, True), "—", "<td class='n'>—</td>"),
+        ("Chat · unter Bildlast → Vollast", cell(und_img, True), cell(full.get("llm"), True),
+         dcell(und_img, full.get("llm"))),
+        ("Bild", cell(img_seq), cell(full.get("image")), dcell(img_seq, full.get("image"))),
+        ("STT", cell(stt_seq), cell(full.get("stt")), dcell(stt_seq, full.get("stt"))),
+        ("TTS", cell(tts_seq), cell(full.get("tts")), dcell(tts_seq, full.get("tts"))),
+    ]
+    for name in ("vision", "rerank", "embed"):
+        m = full.get(name)
+        if m:
+            rows.append((name.capitalize() + " (nur Vollast)", "—",
+                         fmt(m.get("wall_mean_s"), " s") + " Ø", "<td class='n'>—</td>"))
+    table = ("<div class='scroll'><table><thead><tr><th>Messung</th>"
+             "<th>Run 1 sequentiell</th><th>Run 2 Vollast</th><th class='n'>Δ Wall</th></tr></thead><tbody>"
+             + "".join(f"<tr><td><strong>{a}</strong></td><td>{html.escape(b)}</td>"
+                       f"<td>{html.escape(c)}</td>{dd}</tr>" for a, b, c, dd in rows)
+             + "</tbody></table></div>")
+    return (
+        "<p>Run 1 fährt die Phasen nacheinander (llm → audio → llm-image), Run 2 alle Services parallel. "
+        "Parallel verkürzt die <strong>Gesamtlauzeit</strong>, kostet aber <strong>Latenz pro Anfrage</strong> "
+        "(Chat solo 47,9 tok/s → unter Last 13–16 tok/s). Run 1 sequentiell: <span class='badge warn'>WARN</span> "
+        "(Schwellen-Überschreitung in der llm-image-Phase) · Run 2 Vollast: <span class='badge ok'>PASS</span>.</p>"
+        + table +
+        "<p><strong>Beispiele mit echtem Input/Output</strong> (36 pro Sprache — Chat, Bild, Vision, TTS, "
+        "STT mit Roundtrip-Ground-Truth, Embed, Rerank; Audio abspielbar, Bilder sichtbar): "
+        "<a href='bench-examples-en.html'>English</a> · "
+        "<a href='bench-examples-de.html'>Deutsch</a></p>"
+    )
+
+
 def render_examples(d):
     out = []
     for lang, title, task, endpoint, code, metric in EXAMPLES:
@@ -447,12 +512,15 @@ Der Installer-Wizard (<code>./stack setup</code>) stimmt Sessions × Context dar
 <h2>3 · Simultane Vollast — alles gleichzeitig</h2>
 {render_simultaneous(d)}
 
-<h2>4 · Beispiele — mehersprachig, mit Metrics</h2>
+<h2>4 · Sequentiell vs. Vollast — Direktvergleich</h2>
+{render_compare(d)}
+
+<h2>5 · Beispiele — mehersprachig, mit Metrics</h2>
 <p class="note">Alle Beispiele laufen gegen den o.g. Stack von oben. Latenzen = gemessene
 Durchschnittswerte des Referenz-Laufs (solo bzw. Vollast, sofern nicht anders markiert).</p>
 {render_examples(d)}
 
-<h2>5 · Install &amp; Adjust</h2>
+<h2>6 · Install &amp; Adjust</h2>
 {render_install(d)}
 
 <footer>

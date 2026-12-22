@@ -46,6 +46,8 @@ copy_if "$SRC/index.html" "$DST/index.html"
 # Referenz-Host-Zeile der Messwerte, nicht die Hardware des Publish-Rechners.
 rm -f "$DST/host.json"
 copy_if "$SRC/mix/latest/mix-summary.json" "$DST/mix/latest/mix-summary.json"
+copy_if "$SRC/mix/dashboard-en.html" "$DST/bench-examples-en.html"
+copy_if "$SRC/mix/dashboard-de.html" "$DST/bench-examples-de.html"
 copy_if "$SRC/audio/latest/piper-summary.json" "$DST/audio/latest/piper-summary.json"
 copy_if "$SRC/audio/latest/whisper-summary.json" "$DST/audio/latest/whisper-summary.json"
 copy_if "$SRC/image/latest/image-summary.json" "$DST/image/latest/image-summary.json"
@@ -75,7 +77,10 @@ cat >"$DST/README.md" <<'EOF'
 Statische Seite aus **gemessenen** Bench-Läufen:
 
 - `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
-  Vollast-Metrics, mehrsprachige Beispiel-Anfragen, Install-Quickstart
+  Vollast-Metrics, Sequenz- vs. Parallel-Vergleich, mehrsprachige Beispiel-Anfragen,
+  Install-Quickstart
+- `bench-examples-en.html` / `bench-examples-de.html` — Live-Beispiele pro Service
+  mit Input und Output (Audio abspielbar, Bilder sichtbar), je Sprache
 - `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
 - `llama-pin.md` — llama.cpp-Build-Pin (nur RAG-Teil; Chat läuft über gufo)
 

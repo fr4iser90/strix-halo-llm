@@ -397,6 +397,50 @@ cmd_models_interactive() {
   fi
 }
 
+cmd_voice_setup() {
+  ensure_env_file
+  reload_env
+  local catalog="$ROOT/models.catalog.tsv"
+  [[ -f "$catalog" ]] || { log "no models.catalog.tsv — nothing to install"; return 0; }
+  echo "=== TTS voices / languages (piper) ==="
+  echo "  voice dir: ${TTS_MODELS:-?}"
+  echo "  STT (whisper ggml-large-v3) ist mehrsprachig mit Auto-Detect — keine Sprach-Installation nötig."
+  if ! yn "Install TTS voice / language now?" n; then
+    log "voices skipped"
+    return 0
+  fi
+  local langs
+  langs="$(awk -F'\t' '$2 == "tts" { print substr($1, 1, 5) }' "$catalog" | sort -u | paste -sd' ')"
+  local lang
+  lang="$(pick 'Language for the TTS voice?' $langs 'skip')"
+  [[ "$lang" == skip ]] && { log "voices skipped"; return 0; }
+  local n missing=0
+  for n in $(awk -F'\t' -v l="$lang" '$2 == "tts" && index($1, l) == 1 { print $1 }' "$catalog"); do
+    [[ -f "$TTS_MODELS/$n" ]] || missing=1
+  done
+  if (( missing )); then
+    log "downloading $lang voices (model-dl.sh download $lang) …"
+    "$ROOT/model-dl.sh" download "$lang"
+  else
+    log "all $lang voices already present in $TTS_MODELS"
+  fi
+  local -a inst=()
+  for n in $(awk -F'\t' -v l="$lang" '$2 == "tts" && index($1, l) == 1 && $1 ~ /\.onnx$/ { sub(/\.onnx$/, "", $1); print $1 }' "$catalog"); do
+    [[ -f "$TTS_MODELS/$n" ]] && inst+=("$n")
+  done
+  if (( ${#inst[@]} )); then
+    if yn "Set PIPER_DEFAULT_VOICE? (installed: ${inst[*]})" y; then
+      local def_voice
+      def_voice="$(pick 'Default voice?' "${inst[@]}")"
+      env_set PIPER_DEFAULT_VOICE "$def_voice"
+      reload_env
+      log "PIPER_DEFAULT_VOICE=$def_voice written to .env"
+    fi
+  else
+    log "no $lang voices on disk — download failed?"
+  fi
+}
+
 cmd_setup() {
   echo "=== stack setup (first boot) ==="
   ensure_env_file
@@ -405,6 +449,10 @@ cmd_setup() {
   if yn "Pick a default stack preset now?" y; then
     cmd_defaults
     reload_env
+  fi
+
+  if printf '%s' "${STACK_ENGINES:-}" | grep -q piper; then
+    cmd_voice_setup
   fi
 
   # Live INIs for embeddings if missing
@@ -453,6 +501,7 @@ interactive() {
     '5) Change default preset (writes optional .env)' \
     '6) List / download models' \
     '7) Help' \
+    '8) TTS voice / language (piper download)' \
     'Quit')"
   case "$kind" in
     *Status*) stack_status ;;
@@ -461,6 +510,7 @@ interactive() {
     *Setup*) cmd_setup ;;
     *preset*|*Change*) cmd_defaults ;;
     *download*|*List*) cmd_models_interactive ;;
+    *voice*|*TTS*) cmd_voice_setup ;;
     *Help*) usage ;;
     *) echo "bye." ;;
   esac

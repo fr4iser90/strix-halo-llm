@@ -3,7 +3,10 @@
 Statische Seite aus **gemessenen** Bench-Läufen:
 
 - `index.html` — Stack-Übersicht (Komponenten, Gewichte, RAM/GTT), Solo- vs.
-  Vollast-Metrics, mehrsprachige Beispiel-Anfragen, Install-Quickstart
+  Vollast-Metrics, Sequenz- vs. Parallel-Vergleich, mehrsprachige Beispiel-Anfragen,
+  Install-Quickstart
+- `bench-examples-en.html` / `bench-examples-de.html` — Live-Beispiele pro Service
+  mit Input und Output (Audio abspielbar, Bilder sichtbar), je Sprache
 - `mix/latest/mix-summary.json` · `audio/latest/*` · `image/latest/*` — Rohdaten
 - `llama-pin.md` — llama.cpp-Build-Pin (nur RAG-Teil; Chat läuft über gufo)
 
