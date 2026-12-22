@@ -489,7 +489,19 @@ def main():
         run_embed(d)
     if want("rerank"):
         run_rerank(d)
-    with open(f"{out_dir}/examples.json", "w", encoding="utf-8") as f:
+    # --only-Läufe mergen in das bestehende examples.json: Einträge anderer
+    # Services bleiben erhalten, nur die neu gelaufenen werden ersetzt.
+    prev_path = f"{out_dir}/examples.json"
+    if only is not None and os.path.isfile(prev_path):
+        try:
+            with open(prev_path, encoding="utf-8") as f:
+                old = json.load(f)
+            new_ids = {e["id"] for e in EX}
+            EX = [e for e in old
+                  if e.get("service") not in only and e.get("id") not in new_ids] + EX
+        except Exception as e:  # noqa: BLE001 — Merge ist Best-Effort
+            print(f"WARN: Merge übersprungen ({e})", flush=True)
+    with open(prev_path, "w", encoding="utf-8") as f:
         json.dump(EX, f, ensure_ascii=False, indent=1)
     print(f"DONE {len(EX)} examples -> {out_dir}/examples.json", flush=True)
 
