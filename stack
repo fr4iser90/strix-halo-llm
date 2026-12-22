@@ -377,14 +377,44 @@ cmd_defaults() {
   stack_status
 }
 
+# Read-only host/tool check before anything mutates: hard failures abort with a
+# fix hint, soft ones only warn.
+cmd_preflight() {
+  log "preflight: tools + host"
+  local -a missing=()
+  command -v docker >/dev/null 2>&1 || missing+=("docker")
+  command -v curl >/dev/null 2>&1 || missing+=("curl")
+  if command -v docker >/dev/null 2>&1; then
+    docker info >/dev/null 2>&1 \
+      || die "docker daemon not reachable — start dockerd or add your user to the docker group"
+    docker compose version >/dev/null 2>&1 || missing+=("docker compose (plugin)")
+  fi
+  (( ${#missing[@]} == 0 )) || die "missing: ${missing[*]} — install these first"
+  [[ -e /dev/dri ]] \
+    || log "WARN: /dev/dri missing — GPU engines (gufo, whisper-GPU, llama Vulkan) will not run"
+  local root_dir avail_gib
+  root_dir="${MODELS_ROOT:-$ROOT/models}"
+  [[ -d "$root_dir" ]] || root_dir="$(dirname "$root_dir")"
+  avail_gib="$(df -BG --output=avail "$root_dir" 2>/dev/null | tail -1 | tr -dc '0-9' || true)"
+  if [[ -n "$avail_gib" ]] && (( avail_gib < 50 )); then
+    log "WARN: only ${avail_gib} GiB free at ${root_dir} — full stack wants ~50 GiB (chat ~21 + image ~17 + stt ~3 + RAG ~3 + comfy data)"
+  fi
+  log "preflight ok"
+}
+
 cmd_models_interactive() {
   ensure_env_file
   reload_env
   "$ROOT/model-dl.sh" init-dirs
   echo ""
-  "$ROOT/model-dl.sh" list || true
+  local lst missing
+  lst="$("$ROOT/model-dl.sh" list || true)"
+  printf '%s\n' "$lst"
+  missing="$(printf '%s\n' "$lst" | awk '$3 == "missing"' | wc -l)"
   echo ""
-  if yn "Download missing models referenced by live models*.ini?" y; then
+  if (( missing == 0 )); then
+    log "all catalog/INI models present — skip download"
+  elif yn "Download $missing missing models referenced by live models*.ini?" y; then
     "$ROOT/model-dl.sh" download || true
   else
     log "skip download"
@@ -443,16 +473,27 @@ cmd_voice_setup() {
 
 cmd_setup() {
   echo "=== stack setup (first boot) ==="
+  local fresh_env=0
+  [[ -f "$ROOT/.env" ]] || fresh_env=1
   ensure_env_file
   reload_env
+  cmd_preflight
 
-  if yn "Pick a default stack preset now?" y; then
+  # Resume: only a fresh .env asks for the preset (an existing .env already
+  # carries a deliberate choice; change it later via ./stack defaults).
+  if (( fresh_env )) && yn "Pick a default stack preset now?" y; then
     cmd_defaults
     reload_env
+  else
+    log "preset: STACK_ENGINES=${STACK_ENGINES:-unset} · LLAMA_SERVICES=${LLAMA_SERVICES:-unset}"
   fi
 
   if printf '%s' "${STACK_ENGINES:-}" | grep -q piper; then
-    cmd_voice_setup
+    if compgen -G "${TTS_MODELS:-/nonexistent}/*.onnx" >/dev/null 2>&1; then
+      log "TTS voices already installed in ${TTS_MODELS} — skip voice step"
+    else
+      cmd_voice_setup
+    fi
   fi
 
   # Live INIs for embeddings if missing
