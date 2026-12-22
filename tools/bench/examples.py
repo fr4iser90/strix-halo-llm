@@ -460,7 +460,7 @@ def run_rerank(d):
 out_dir = None
 
 def main():
-    global out_dir, LANG
+    global out_dir, LANG, EX
     ap = argparse.ArgumentParser()
     ap.add_argument("--lang", default="en", choices=sorted(DATA))
     ap.add_argument("--out", default=None)
