@@ -74,6 +74,7 @@ TR = {
         "k_mem": "MemAvailable", "k_gtt": "GTT peak", "k_power": "Power", "k_temp": "Temperature",
         "k_mem_s": "Minimum · mean {m} GiB", "k_gtt_s": "gpu-RAM total (unified memory)",
         "k_power_s": "Maximum · mean {m} W", "k_temp_s": "Maximum (APU)", "k_fails": "errors",
+        "k_runinfo": "{nruns} runs measured · run 1 sequential ({nph1} phases, {n1} jobs) · run 2 full load ({n2} jobs)",
         "s3_warn_h": "Threshold exceedances",
         "s3_nodata": "No mix run found — run <code>./bench mix</code>.",
         "s4": "4 · Sequential vs full load — direct comparison",
@@ -190,6 +191,7 @@ TR = {
         "k_mem": "MemAvailable", "k_gtt": "GTT-Spitze", "k_power": "Power", "k_temp": "Temperatur",
         "k_mem_s": "Minimum · Ø {m} GiB", "k_gtt_s": "gpu-RAM gesamt (unified memory)",
         "k_power_s": "Maximum · Ø {m} W", "k_temp_s": "Maximum (APU)", "k_fails": "Fehler",
+        "k_runinfo": "{nruns} Runs gemessen · Run 1 sequentiell ({nph1} Phasen, {n1} Jobs) · Run 2 Vollast ({n2} Jobs)",
         "s3_warn_h": "Schwellen-Überschreitungen",
         "s3_nodata": "Kein mix-Lauf gefunden — <code>./bench mix</code> ausführen.",
         "s4": "4 · Sequentiell vs. Vollast — Direktvergleich",
@@ -368,6 +370,21 @@ def stamp_date(stamp):
     if len(s) >= 8:
         return f"{s[0:4]}-{s[4:6]}-{s[6:8]}"
     return s or "—"
+
+
+def run_info(mix):
+    """Wie viele Runs/Phasen/Jobs hinter den Zahlen stecken — für die Page sichtbar."""
+    if not mix:
+        return ""
+    seq_ph = [p for p in mix.get("phases", []) if p.get("phase") != "full"]
+    full_ph = [p for p in mix.get("phases", []) if p.get("phase") == "full"]
+    nruns = (1 if seq_ph else 0) + (1 if full_ph else 0)
+    if not nruns:
+        return ""
+    return T("k_runinfo").format(
+        nruns=nruns, nph1=len(seq_ph),
+        n1=sum(p.get("jobs", 0) for p in seq_ph),
+        n2=sum(p.get("jobs", 0) for p in full_ph))
 
 
 def E(x):
@@ -795,6 +812,7 @@ def render_simultaneous(d):
     return (
         f"<p><span class='badge {vcls}'>{html.escape(verdict)}</span> "
         f"<span class='note'>mix {html.escape(str(mix.get('stamp')))} · {html.escape(str(mix.get('model', '?')))} · "
+        f"{run_info(mix)} · "
         f"{sum(p.get('jobs', 0) for p in mix.get('phases', []))} {T('k_jobs')}, "
         f"{sum(p.get('fail', 0) for p in mix.get('phases', []))} {T('k_fails')}</span></p>"
         + table + cards + warn_html
@@ -865,6 +883,7 @@ def render_compare(d):
     )
     return (
         f"<p>{T('s4_p1')} {answer} {T('s4_p3')}</p>"
+        + (f"<p class='note'>{run_info(mix)}</p>" if run_info(mix) else "")
         + table +
         f"<p><strong>{T('s4_links')}</strong>"
         "<a href='bench-examples-en.html'>English</a> · "
