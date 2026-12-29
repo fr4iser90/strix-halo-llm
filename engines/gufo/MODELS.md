@@ -15,7 +15,7 @@ Weights download: root [`models.catalog.tsv`](../../models.catalog.tsv) section
 | **DeepSeek V4 Flash** | AR, DSpark | antirez Flash IQ2XXS + DSpark support GGUF | `gguf/chat/large/` |
 | **Qwen3-ASR 1.7B** | STT | Qwen BF16 tree | `gufo model install qwen3-asr` → `~/.local/share/gufo/models` (oder `stt/qwen3-asr/` manuell) |
 | **Qwen3-TTS 1.7B** | TTS / clone | CustomVoice / VoiceDesign / Base BF16 | `gufo model install qwen3-tts` (oder `tts/Qwen3-TTS-12Hz-1.7B-Base` manuell) |
-| **Qwen-Image-2.1(-Turbo)** | image gen/edit | Qwen pipeline BF16 / int8 | `gufo model install qwen-image-2.1-turbo` (~32,5 GB, Diffusers-Baum) |
+| **Qwen-Image-2.1(-Turbo)** | image gen/edit | **nur BF16** — keine int8/fp8/GGUF-Variante (docs/models/qwen-image-2.1.md, verifiziert 29.12.2026); Turbo ~32,5 GB · Base ~33,1 GB · License: Qwen Research (non-commercial) | Checkpoint lädt `gufo serve image --model qwen-image-2.1-turbo` beim ersten Lauf selbst (kein `model install` dokumentiert) |
 | **MiniMax H3** | video/audio | FL2VA pipeline | separate tree (in progress upstream) |
 
 Default hub smoke / daily stack (Qwen4 — gemessener Jarvis-Lauf 2026-12):

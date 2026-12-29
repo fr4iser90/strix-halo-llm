@@ -1,0 +1,17 @@
+[Unit]
+Description=strix-halo-llm control plane (whitelisted service start/stop)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=@PYTHON@ @ROOT@/control/server.py
+EnvironmentFile=/etc/strix-halo-llm/control.env
+Restart=on-failure
+RestartSec=5
+# Root, weil systemctl-Steuerung + docker-Socket gebraucht werden. Die
+# HTTP-Fläche exposed nur die SERVICES-Whitelist aus control/server.py —
+# keine beliebigen Kommandos. Härtung optional: unprivilegierter User +
+# sudoers-Einträge pro Unit (see control/README.md).
+
+[Install]
+WantedBy=multi-user.target
