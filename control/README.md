@@ -16,7 +16,7 @@ Gateway-Endpoint ──HTTP + Bearer──▶ stack-control (:9110) ──▶ sy
 | Route | Wirkung |
 |---|---|
 | `GET /health` | 200 + Self-Check: Whitelist, `./stack` vorhanden? |
-| `GET /services` | Status je Service (`systemctl is-active` bzw. `docker compose ps`) |
+| `GET /services` | Status je Service (`systemctl is-active` bzw. `docker compose ps --env-file .env`). `none` = keine Container in diesem compose-Projekt (Engine-Container ggf. aus einer anderen Installation gestartet — dann targett `down` sie nicht). `unknown` = compose-Fehler. |
 | `POST /services/{id}/start\|stop\|restart` | **202** = Kommando dispatcht. „Fertig" ist erst, wenn `/services` (und bei gufo-llm zusätzlich `:8080/ready`) es meldet — das Laden der Gewichte dauert Minuten. |
 
 Alles andere → 404; falscher/fehlender Token → 401; PUT/DELETE → 405.

@@ -96,11 +96,20 @@ class Handler(BaseHTTPRequestHandler):
                     rc, state = _run(["systemctl", "is-active", spec[1]], 15)
                     out[sid] = state if rc == 0 else (state or "unknown")
                 else:
-                    rc, state = _run(
-                        ["docker", "compose", "-f", spec[2], "ps", "--format", "{{.State}}"],
-                        30,
-                    )
-                    out[sid] = " ".join(state.split()) if rc == 0 else "unknown"
+                    # --env-file wie ./stack: ohne .env scheitert die
+                    # Interpolation (z. B. STT_MODELS) und der Status wäre
+                    # fälschlich "unknown". Leeres Ergebnis = keine Container
+                    # in DIESEM compose-Projekt ("none") — der Engine-Container
+                    # kann aus einer anderen Installation stammen.
+                    cmd = ["docker", "compose"]
+                    if (ROOT / ".env").exists():
+                        cmd += ["--env-file", str(ROOT / ".env")]
+                    cmd += ["-f", spec[2], "ps", "--format", "{{.State}}"]
+                    rc, state = _run(cmd, 30)
+                    if rc != 0:
+                        out[sid] = "unknown"
+                    else:
+                        out[sid] = " ".join(state.split()) or "none"
             return self._send_json(200, out)
         self._send_json(404, {"error": "not found"})
 
