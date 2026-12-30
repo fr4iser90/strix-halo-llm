@@ -62,7 +62,7 @@ def _load_services() -> dict[str, tuple[str, ...]]:
             raise SystemExit(f"services[{sid}]: Objekt mit 'type' erwartet")
         kind = spec.get("type")
         if kind == "systemd" and spec.get("unit"):
-            services[sid] = ("systemd", spec["unit"])
+            services[sid] = ("systemd", spec["unit"], bool(spec.get("user", False)))
         elif kind == "stack" and spec.get("engine") and spec.get("compose"):
             services[sid] = ("stack", spec["engine"], spec["compose"])
         elif kind == "container" and spec.get("name"):
@@ -95,6 +95,14 @@ def _run(cmd: list[str], timeout: int) -> tuple[int, str]:
         return 124, f"timeout nach {timeout}s: {' '.join(cmd)}"
     except OSError as e:  # Binary fehlt etc.
         return 127, str(e)
+
+
+def _systemctl(spec: tuple[str, ...]) -> list[str]:
+    # NixOS-Hosts haben /etc/systemd/system als Store-Mount (read-only) —
+    # eigene Units liegen dort als User-Units. 3-Tuple mit user-Flag (aus
+    # services.json) → User-Scope; 2-Tuple der BUILTIN_SERVICES bleibt
+    # System-Scope (native gufo-Installation via install.sh).
+    return ["systemctl", "--user"] if len(spec) > 2 and spec[2] else ["systemctl"]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -133,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             out: dict[str, str] = {}
             for sid, spec in SERVICES.items():
                 if spec[0] == "systemd":
-                    rc, state = _run(["systemctl", "is-active", spec[1]], 15)
+                    rc, state = _run(_systemctl(spec) + ["is-active", spec[1]], 15)
                     out[sid] = state if rc == 0 else (state or "unknown")
                 elif spec[0] == "container":
                     rc, state = _run(
@@ -172,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         if spec[0] == "systemd":
             if action not in ACTIONS:
                 return self._send_json(404, {"error": f"unknown action: {action}"})
-            cmd = ["systemctl", ACTIONS[action], spec[1]]
+            cmd = _systemctl(spec) + [ACTIONS[action], spec[1]]
             timeout = 120
         elif spec[0] == "container":
             if action not in ACTIONS:

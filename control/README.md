@@ -47,15 +47,22 @@ ergänzt oder überschreibt die eingebaute Whitelist:
 
 ```json
 {
-  "comfyui": { "type": "container", "name": "comfyui-21" }
+  "comfyui": { "type": "container", "name": "comfyui-21" },
+  "gufo-medgemma": { "type": "systemd", "unit": "gufo-medgemma", "user": true }
 }
 ```
 
 | type | Felder | Actions | Status-Quelle |
 |---|---|---|---|
-| `systemd` | `unit` | `systemctl start/stop/restart` | `systemctl is-active` |
+| `systemd` | `unit`, optional `user: true` | `systemctl [--user] start/stop/restart` | `systemctl [--user] is-active` |
 | `stack` | `engine`, `compose` | `./stack up/down/restart` | `docker compose ps --env-file .env` |
 | `container` | `name` | `docker start/stop/restart` | `docker inspect .State.Status` |
+
+`user: true` adressiert **User-Units** (`systemctl --user`) statt System-Units —
+auf NixOS-Hosts der einzige schreibbare Weg für eigene Units (`/etc/systemd/system`
+ist ein read-only Store-Mount; eigene Units liegen unter
+`~/.config/systemd/user/`). Ohne das Feld greift System-Scope wie bei den
+eingebauten gufo-IDs.
 
 Ungültige Einträge → der Daemon verweigert den Start (fail-fast, wie ohne Token).
 
