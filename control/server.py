@@ -21,11 +21,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# id → ("systemd", unit) | ("stack", engine, compose-Relativpfad)
+# Eingebaute Whitelist: id → ("systemd", unit) | ("stack", engine, compose-Relativpfad)
+# | ("container", name).
 # gufo-* setzt die native systemd-Installation voraus
 # (engines/gufo/install/install.sh). Wer gufo per Container laufen lässt,
 # trägt die gufo-IDs hier als ("stack", "gufo", "engines/gufo/compose.yaml").
-SERVICES: dict[str, tuple[str, ...]] = {
+BUILTIN_SERVICES: dict[str, tuple[str, ...]] = {
     "gufo-llm": ("systemd", "gufo-llm"),
     "gufo-rerank": ("systemd", "gufo-rerank"),
     "gufo-asr": ("systemd", "gufo-asr"),
@@ -37,7 +38,46 @@ SERVICES: dict[str, tuple[str, ...]] = {
     "llama": ("stack", "llama", "engines/llama-cpp/compose.yaml"),
 }
 
-SYSTEMD_ACTIONS = {"start": "start", "stop": "stop", "restart": "restart"}
+
+# Optionale Host-Konfiguration: JSON-Objekt {id: {"type": …, …}}, das die
+# eingebaute Whitelist ergänzt/überschreibt — Host-Details (Container-Namen
+# usw.) bleiben so host-lokal und kommen nicht ins Repo. Pfad: $CONTROL_SERVICES
+# oder <repo>/control/services.json (gitignoret). Fail-fast: ungültige
+# Einträge stoppen den Daemon, damit eine kaputte Config nicht lautlos greift.
+def _load_services() -> dict[str, tuple[str, ...]]:
+    services = dict(BUILTIN_SERVICES)
+    path = Path(
+        os.environ.get("CONTROL_SERVICES", "") or ROOT / "control" / "services.json"
+    )
+    if not path.exists():
+        return services
+    try:
+        override = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"services-Konfiguration {path} unlesbar: {e}")
+    if not isinstance(override, dict):
+        raise SystemExit(f"services-Konfiguration {path}: JSON-Objekt erwartet")
+    for sid, spec in override.items():
+        if not isinstance(spec, dict):
+            raise SystemExit(f"services[{sid}]: Objekt mit 'type' erwartet")
+        kind = spec.get("type")
+        if kind == "systemd" and spec.get("unit"):
+            services[sid] = ("systemd", spec["unit"])
+        elif kind == "stack" and spec.get("engine") and spec.get("compose"):
+            services[sid] = ("stack", spec["engine"], spec["compose"])
+        elif kind == "container" and spec.get("name"):
+            services[sid] = ("container", spec["name"])
+        else:
+            raise SystemExit(
+                f"services[{sid}]: braucht 'type' + passendes Feld "
+                "(unit | engine+compose | name)"
+            )
+    return services
+
+
+SERVICES = _load_services()
+
+ACTIONS = {"start": "start", "stop": "stop", "restart": "restart"}
 STACK_ACTIONS = {"start": "up", "stop": "down", "restart": "restart"}
 
 TOKEN = os.environ.get("CONTROL_TOKEN", "")
@@ -95,6 +135,11 @@ class Handler(BaseHTTPRequestHandler):
                 if spec[0] == "systemd":
                     rc, state = _run(["systemctl", "is-active", spec[1]], 15)
                     out[sid] = state if rc == 0 else (state or "unknown")
+                elif spec[0] == "container":
+                    rc, state = _run(
+                        ["docker", "inspect", "-f", "{{.State.Status}}", spec[1]], 15
+                    )
+                    out[sid] = state if rc == 0 else "unknown"
                 else:
                     # --env-file wie ./stack: ohne .env scheitert die
                     # Interpolation (z. B. STT_MODELS) und der Status wäre
@@ -125,9 +170,14 @@ class Handler(BaseHTTPRequestHandler):
         if spec is None:
             return self._send_json(404, {"error": f"unknown service: {sid}"})
         if spec[0] == "systemd":
-            if action not in SYSTEMD_ACTIONS:
+            if action not in ACTIONS:
                 return self._send_json(404, {"error": f"unknown action: {action}"})
-            cmd = ["systemctl", SYSTEMD_ACTIONS[action], spec[1]]
+            cmd = ["systemctl", ACTIONS[action], spec[1]]
+            timeout = 120
+        elif spec[0] == "container":
+            if action not in ACTIONS:
+                return self._send_json(404, {"error": f"unknown action: {action}"})
+            cmd = ["docker", ACTIONS[action], spec[1]]
             timeout = 120
         else:
             if action not in STACK_ACTIONS:
@@ -151,8 +201,8 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     if not TOKEN:
         raise SystemExit(
-            "CONTROL_TOKEN fehlt — Daemon startet nicht. Token aus "
-            "/etc/strix-halo-llm/control.env (install.sh rendert es)."
+            "CONTROL_TOKEN fehlt — Daemon startet nicht. Token kommt aus dem "
+            "EnvironmentFile der Unit (s. control/README.md)."
         )
     server = ThreadingHTTPServer((BIND, PORT), Handler)
     print(f"stack-control listening on {BIND}:{PORT} ROOT={ROOT}", flush=True)

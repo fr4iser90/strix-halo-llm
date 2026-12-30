@@ -11,6 +11,8 @@ result-*
 .env.*
 !.env.example
 !**/*.env.example
+# Control-Plane: host-lokale Service-Overrides (enthalten Host-Namen/Pfade)
+control/services.json
 
 # Live model presets (machine-local). Templates: engines/llama-cpp/presets/ini/
 # Regenerated: ./bench sync-models

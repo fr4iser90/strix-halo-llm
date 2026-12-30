@@ -24,8 +24,9 @@ Alles andere → 404; falscher/fehlender Token → 401; PUT/DELETE → 405.
 ## Whitelist (das Gate)
 
 Der Daemon akzeptiert **keine Kommando-Strings** aus Requests — nur diese IDs
-(fest kodiert in `server.py` → `SERVICES`). Was nicht in der Map steht,
-existiert HTTP-seitig nicht:
+(kodiert in `server.py` → `BUILTIN_SERVICES`, erweiterbar via
+[services.json](#host-overrides-controlservicesjson-optional)). Was nicht in
+der Map steht, existiert HTTP-seitig nicht:
 
 | id | Art | Ziel | Annahme |
 |---|---|---|---|
@@ -37,6 +38,26 @@ existiert HTTP-seitig nicht:
 
 Wer gufo per Container laufen lässt, trägt die gufo-IDs in `SERVICES` auf
 `("stack", "gufo", "engines/gufo/compose.yaml")` um.
+
+## Host-Overrides (`control/services.json`, optional)
+
+Host-spezifische Namen gehören **nicht** ins Repo. Eine optionale JSON-Datei —
+Pfad via `$CONTROL_SERVICES`, Default `<repo>/control/services.json` (gitignoret) —
+ergänzt oder überschreibt die eingebaute Whitelist:
+
+```json
+{
+  "comfyui": { "type": "container", "name": "comfyui-21" }
+}
+```
+
+| type | Felder | Actions | Status-Quelle |
+|---|---|---|---|
+| `systemd` | `unit` | `systemctl start/stop/restart` | `systemctl is-active` |
+| `stack` | `engine`, `compose` | `./stack up/down/restart` | `docker compose ps --env-file .env` |
+| `container` | `name` | `docker start/stop/restart` | `docker inspect .State.Status` |
+
+Ungültige Einträge → der Daemon verweigert den Start (fail-fast, wie ohne Token).
 
 ## Installation (auf dem Inferenz-Host)
 
