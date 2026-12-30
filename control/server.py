@@ -21,8 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Eingebaute Whitelist: id → ("systemd", unit) | ("stack", engine, compose-Relativpfad)
-# | ("container", name).
+# Eingebaute Whitelist: id → ("systemd", unit[, user]) | ("stack", engine,
+# compose-Relativpfad) | ("container", name) | ("compose", datei, project).
 # gufo-* setzt die native systemd-Installation voraus
 # (engines/gufo/install/install.sh). Wer gufo per Container laufen lässt,
 # trägt die gufo-IDs hier als ("stack", "gufo", "engines/gufo/compose.yaml").
@@ -67,10 +67,16 @@ def _load_services() -> dict[str, tuple[str, ...]]:
             services[sid] = ("stack", spec["engine"], spec["compose"])
         elif kind == "container" and spec.get("name"):
             services[sid] = ("container", spec["name"])
+        elif kind == "compose" and spec.get("file"):
+            # Fremde Compose-Projekte ausserhalb des Repo-Stacks: Actions und
+            # Status kommen aus docker selbst. Eine systemd-oneshot-Wrapper-
+            # Unit wuerde auch bei toten Containern "active" melden; die
+            # Boot-Persistenz solcher Container liefert deren restart-Policy.
+            services[sid] = ("compose", spec["file"], spec.get("project", ""))
         else:
             raise SystemExit(
                 f"services[{sid}]: braucht 'type' + passendes Feld "
-                "(unit | engine+compose | name)"
+                "(unit | engine+compose | name | compose file)"
             )
     return services
 
@@ -85,10 +91,10 @@ BIND = os.environ.get("CONTROL_BIND", "0.0.0.0")
 PORT = int(os.environ.get("CONTROL_PORT", "9110"))
 
 
-def _run(cmd: list[str], timeout: int) -> tuple[int, str]:
+def _run(cmd: list[str], timeout: int, cwd: Path | None = None) -> tuple[int, str]:
     try:
         r = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout, cwd=ROOT
+            cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd or ROOT
         )
         return r.returncode, (r.stdout or r.stderr).strip()
     except subprocess.TimeoutExpired:
@@ -103,6 +109,18 @@ def _systemctl(spec: tuple[str, ...]) -> list[str]:
     # services.json) → User-Scope; 2-Tuple der BUILTIN_SERVICES bleibt
     # System-Scope (native gufo-Installation via install.sh).
     return ["systemctl", "--user"] if len(spec) > 2 and spec[2] else ["systemctl"]
+
+
+def _compose(spec: tuple[str, ...]) -> list[str]:
+    cmd = ["docker", "compose"]
+    if len(spec) > 2 and spec[2]:
+        cmd += ["-p", spec[2]]
+    return cmd + ["-f", spec[1]]
+
+
+def _compose_cwd(spec: tuple[str, ...]) -> Path:
+    # .env und relative Pfade loest compose gegen das Compose-Verzeichnis auf.
+    return Path(spec[1]).parent
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -148,6 +166,15 @@ class Handler(BaseHTTPRequestHandler):
                         ["docker", "inspect", "-f", "{{.State.Status}}", spec[1]], 15
                     )
                     out[sid] = state if rc == 0 else "unknown"
+                elif spec[0] == "compose":
+                    rc, state = _run(
+                        _compose(spec) + ["ps", "--format", "{{.State}}"],
+                        30,
+                        cwd=_compose_cwd(spec),
+                    )
+                    out[sid] = (
+                        "unknown" if rc != 0 else (" ".join(state.split()) or "none")
+                    )
                 else:
                     # --env-file wie ./stack: ohne .env scheitert die
                     # Interpolation (z. B. STT_MODELS) und der Status wäre
@@ -177,6 +204,7 @@ class Handler(BaseHTTPRequestHandler):
         spec = SERVICES.get(sid)
         if spec is None:
             return self._send_json(404, {"error": f"unknown service: {sid}"})
+        cwd: Path | None = None
         if spec[0] == "systemd":
             if action not in ACTIONS:
                 return self._send_json(404, {"error": f"unknown action: {action}"})
@@ -187,12 +215,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(404, {"error": f"unknown action: {action}"})
             cmd = ["docker", ACTIONS[action], spec[1]]
             timeout = 120
+        elif spec[0] == "compose":
+            actions = {"start": ["up", "-d"], "stop": ["down"], "restart": ["restart"]}
+            if action not in actions:
+                return self._send_json(404, {"error": f"unknown action: {action}"})
+            cmd = _compose(spec) + actions[action]
+            timeout = 120
+            cwd = _compose_cwd(spec)
         else:
             if action not in STACK_ACTIONS:
                 return self._send_json(404, {"error": f"unknown action: {action}"})
             cmd = ["./stack", STACK_ACTIONS[action], spec[1]]
             timeout = 600  # compose up kann bei frischem Image bauen
-        rc, msg = _run(cmd, timeout)
+        rc, msg = _run(cmd, timeout, cwd)
         # 202 = command dispatched; "fertig" ist erst, wenn /services + die
         # Service-eigene /ready bzw. der Container-State es melden (gufo-llm
         # braucht nach dem Start Minuten für das Laden der Gewichte).

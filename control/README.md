@@ -48,7 +48,8 @@ ergänzt oder überschreibt die eingebaute Whitelist:
 ```json
 {
   "comfyui": { "type": "container", "name": "comfyui-21" },
-  "gufo-medgemma": { "type": "systemd", "unit": "gufo-medgemma", "user": true }
+  "gufo-medgemma": { "type": "systemd", "unit": "gufo-medgemma", "user": true },
+  "llama": { "type": "compose", "file": "/home/<user>/.config/llm-stack/rag.yaml" }
 }
 ```
 
@@ -57,6 +58,14 @@ ergänzt oder überschreibt die eingebaute Whitelist:
 | `systemd` | `unit`, optional `user: true` | `systemctl [--user] start/stop/restart` | `systemctl [--user] is-active` |
 | `stack` | `engine`, `compose` | `./stack up/down/restart` | `docker compose ps --env-file .env` |
 | `container` | `name` | `docker start/stop/restart` | `docker inspect .State.Status` |
+| `compose` | `file` (absolut), optional `project` | `docker compose up -d / down / restart` | `docker compose ps --format {{.State}}` |
+
+`compose` adressiert **fremde Compose-Projekte** ausserhalb des Repo-Stacks
+(z. B. ein RAG-Stack unter `~/.config/`): Actions und Status kommen aus docker
+selbst, `.env`/relative Pfade loesen gegen das Compose-Verzeichnis auf. Bewusst
+keine systemd-oneshot-Wrapper-Units: die wuerden auch bei toten Containern
+`active` melden; die Boot-Persistenz solcher Container liefert deren
+`restart`-Policy (`unless-stopped`).
 
 `user: true` adressiert **User-Units** (`systemctl --user`) statt System-Units —
 auf NixOS-Hosts der einzige schreibbare Weg für eigene Units (`/etc/systemd/system`
